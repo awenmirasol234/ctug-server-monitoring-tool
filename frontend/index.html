@@ -3,74 +3,161 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f5f3" />
+    <meta name="theme-color" content="#f5f5f4" />
     <title>CTUG Server Monitor</title>
   </head>
   <body>
-    <div class="app-shell">
-      <aside class="sidebar">
-        <a class="brand" href="/" aria-label="CTUG Monitor home">
-          <span class="brand-mark">C</span>
-          <span>CTUG <small>SERVER MONITOR</small></span>
-        </a>
-        <nav aria-label="Main navigation">
-          <a class="active" href="#overview">Overview</a>
-          <a href="#cpu">CPU</a>
-          <a href="#memory">Memory</a>
-          <a href="#storage">Storage</a>
-          <a href="#network">Network</a>
-          <a href="#docker">Docker</a>
-          <a href="#processes">Processes</a>
-          <a href="#applications">Applications</a>
-          <a href="#alerts">Alerts</a>
-          <a href="#events">Events</a>
-          <a href="#settings">Settings</a>
+    <div class="app-shell" id="app-shell">
+      <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
+      <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+        <div class="sidebar-head">
+          <a class="brand" href="#overview" aria-label="CTUG Monitor home">
+            <span class="brand-mark" data-icon="server" data-size="18"></span>
+            <span class="brand-text">
+              <strong>CTUG</strong>
+              <small>Server Monitor</small>
+            </span>
+          </a>
+          <button class="icon-btn sidebar-toggle" id="sidebar-toggle" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <span data-icon="panel-left-close" data-size="16"></span>
+          </button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Main navigation">
+          <div class="nav-group">
+            <span class="nav-group-label">Monitoring</span>
+            <a class="nav-link active" href="#overview" data-route="overview">
+              <span class="nav-icon" data-icon="layout-dashboard" data-size="17"></span>
+              <span class="nav-label">Overview</span>
+            </a>
+            <a class="nav-link" href="#cpu" data-route="cpu">
+              <span class="nav-icon" data-icon="cpu" data-size="17"></span>
+              <span class="nav-label">CPU</span>
+            </a>
+            <a class="nav-link" href="#memory" data-route="memory">
+              <span class="nav-icon" data-icon="memory-stick" data-size="17"></span>
+              <span class="nav-label">Memory</span>
+            </a>
+            <a class="nav-link" href="#storage" data-route="storage">
+              <span class="nav-icon" data-icon="hard-drive" data-size="17"></span>
+              <span class="nav-label">Storage</span>
+            </a>
+            <a class="nav-link" href="#network" data-route="network">
+              <span class="nav-icon" data-icon="network" data-size="17"></span>
+              <span class="nav-label">Network</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Workloads</span>
+            <a class="nav-link" href="#docker" data-route="docker">
+              <span class="nav-icon" data-icon="container" data-size="17"></span>
+              <span class="nav-label">Docker</span>
+            </a>
+            <a class="nav-link" href="#processes" data-route="processes">
+              <span class="nav-icon" data-icon="activity" data-size="17"></span>
+              <span class="nav-label">Processes</span>
+            </a>
+            <a class="nav-link" href="#applications" data-route="applications">
+              <span class="nav-icon" data-icon="globe" data-size="17"></span>
+              <span class="nav-label">Applications</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <span class="nav-group-label">Operations</span>
+            <a class="nav-link" href="#alerts" data-route="alerts">
+              <span class="nav-icon" data-icon="bell-ring" data-size="17"></span>
+              <span class="nav-label">Alerts</span>
+            </a>
+            <a class="nav-link" href="#events" data-route="events">
+              <span class="nav-icon" data-icon="scroll-text" data-size="17"></span>
+              <span class="nav-label">Events</span>
+            </a>
+            <a class="nav-link" href="#settings" data-route="settings">
+              <span class="nav-icon" data-icon="settings" data-size="17"></span>
+              <span class="nav-label">Settings</span>
+            </a>
+          </div>
         </nav>
-        <div class="sidebar-foot">Self-hosted monitoring</div>
+
+        <div class="sidebar-foot">
+          <span class="nav-icon" data-icon="shield-check" data-size="14"></span>
+          <span class="nav-label">Self-hosted monitor</span>
+        </div>
       </aside>
 
-      <main>
+      <div class="main-wrap">
         <header class="topbar">
-          <div><span class="eyebrow">CTU GINATILAN</span><h1>Overview</h1></div>
-          <div class="top-actions"><div id="connection" class="connection" role="status">Checking backend…</div><button id="logout" type="button" hidden>Sign out</button></div>
+          <div class="topbar-left">
+            <button class="icon-btn mobile-menu-btn" id="mobile-menu-btn" type="button" aria-label="Open navigation">
+              <span data-icon="menu" data-size="18"></span>
+            </button>
+            <div class="page-heading">
+              <h1 id="page-title">Overview</h1>
+              <p id="page-subtitle" class="page-subtitle">System health and live resource telemetry</p>
+            </div>
+          </div>
+
+          <div class="top-actions">
+            <div id="host-pill" class="host-pill" hidden>
+              <span class="status-dot ok"></span>
+              <span id="host-pill-name" class="mono"></span>
+            </div>
+            <div id="connection" class="connection-pill" role="status">
+              <span class="conn-icon" data-icon="radio" data-size="13"></span>
+              <span id="connection-text">Checking backend…</span>
+            </div>
+            <button id="refresh-btn" class="btn btn-secondary btn-sm" type="button" title="Refresh current view">
+              <span data-icon="refresh-cw" data-size="14"></span>
+              <span class="hide-sm">Refresh</span>
+            </button>
+            <button id="logout" class="btn btn-ghost btn-sm" type="button" hidden title="Sign out">
+              <span data-icon="log-out" data-size="14"></span>
+              <span class="hide-sm">Sign out</span>
+            </button>
+          </div>
         </header>
-        <section id="login-panel" class="login-panel" hidden aria-labelledby="login-title">
-          <form id="login-form">
-            <span class="eyebrow">AUTHENTICATION REQUIRED</span>
-            <h2 id="login-title">Sign in to CTUG Monitor</h2>
-            <label>Username<input name="username" autocomplete="username" required /></label>
-            <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
-            <p id="login-error" role="alert"></p>
-            <button type="submit">Sign in</button>
-          </form>
-        </section>
-        <div id="overview-view">
-        <section class="welcome">
-          <div><span class="eyebrow">HOST STATUS</span><h2>ctugwebserver</h2>
-            <p id="summary">Checking collected host and workload status…</p>
-            <p id="collector-freshness" class="freshness"></p></div>
-          <div class="host-chip"><span class="pulse"></span> ctugwebserver</div>
-        </section>
-        <section class="metrics" aria-label="Host metrics">
-          <article class="metric-card"><span>CPU USAGE</span><strong>—</strong><small>Waiting for collector</small></article>
-          <article class="metric-card"><span>MEMORY</span><strong>—</strong><small>Waiting for collector</small></article>
-          <article class="metric-card"><span>STORAGE</span><strong>—</strong><small>Waiting for collector</small></article>
-          <article class="metric-card"><span>NETWORK</span><strong>—</strong><small>Waiting for collector</small></article>
-        </section>
-        <section class="chart-panel">
-          <div class="panel-heading"><div><span class="eyebrow">HOST PERFORMANCE</span><h2>Resource history</h2></div><span class="range">Last 15 minutes</span></div>
-          <div class="chart-empty" id="chart-empty">Historical samples will be shown after collectors start.</div>
-          <canvas id="history-chart" aria-label="Host resource history" hidden></canvas>
-        </section>
-        <section class="chart-panel recent-panel">
-          <div class="panel-heading"><div><span class="eyebrow">LATEST ACTIVITY</span><h2>Recent events and active alerts</h2></div></div>
-          <div id="recent-activity" class="activity-list">No recent activity.</div>
-        </section>
-        <footer>CTUG Server Monitoring Tool <span>·</span> Local monitoring dashboard</footer>
-        </div>
-        <section id="detail-view" hidden></section>
-      </main>
+
+        <main class="main-content">
+          <div id="page-root"></div>
+          <footer class="app-footer">
+            <span>CTUG Server Monitoring Tool</span>
+            <span class="sep">·</span>
+            <span>Real-time Ubuntu infrastructure telemetry</span>
+          </footer>
+        </main>
+      </div>
     </div>
+
+    <section id="login-panel" class="modal-backdrop" hidden aria-labelledby="login-title" role="dialog" aria-modal="true">
+      <form id="login-form" class="modal-card login-card">
+        <div class="login-header">
+          <div class="login-badge" data-icon="lock" data-size="20"></div>
+          <div>
+            <h2 id="login-title">Sign in to CTUG Monitor</h2>
+            <p class="muted-text">Enter your administrator credentials to continue.</p>
+          </div>
+        </div>
+        <div class="form-stack">
+          <label class="field">
+            <span>Username</span>
+            <input name="username" autocomplete="username" required />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-full" type="submit">Sign in</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="modal-root" class="modal-backdrop" hidden role="dialog" aria-modal="true"></div>
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
     <script type="module" src="/js/main.js"></script>
   </body>
 </html>
