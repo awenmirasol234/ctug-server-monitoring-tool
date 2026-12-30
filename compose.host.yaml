@@ -22,6 +22,7 @@ services:
         bind:
           propagation: rslave
   docker-proxy:
+    container_name: ctug-monitor-docker-proxy
     image: tecnativa/docker-socket-proxy:0.3.0
     environment:
       CONTAINERS: "1"
