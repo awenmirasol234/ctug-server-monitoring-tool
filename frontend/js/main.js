@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import "../css/style.css";
 import { setAuthHandler } from "./api.js";
 import { hydrateIcons, icon } from "./icons.js";
