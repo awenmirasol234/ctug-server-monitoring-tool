@@ -156,7 +156,7 @@ class RuleInput(BaseModel):
         elif self.metric_name == "container.state":
             if self.operator not in {"stopped", "unhealthy"}:
                 raise ValueError("Container rules require stopped or unhealthy")
-        elif self.metric_name in {"cpu.usage_percent", "memory.usage_percent", "disk.usage_percent"}:
+        elif self.metric_name in {"cpu.usage_percent", "memory.usage_percent", "disk.usage_percent", "temperature.celsius"}:
             if self.operator not in numeric or self.threshold is None:
                 raise ValueError("Metric rules require a numeric operator and threshold")
         else:
@@ -205,6 +205,7 @@ def overview():
         "services": service_summary(),
         "collectors": scheduler.freshness.copy(),
         "system": scheduler.latest_system or None,
+        "sensors": scheduler.latest_sensors,
     }
 
 
@@ -397,6 +398,14 @@ def memory_history(
     limit: int = Query(default=1000, ge=1, le=5000),
 ):
     return {"metric": "memory.usage_percent", "range": range, "samples": history("memory.usage_percent", _range_start(range), limit)}
+
+
+@app.get("/api/metrics/temperature")
+def temperature_history(
+    range: str = Query(default="15m", pattern="^(15m|1h|6h|24h|7d|30d|90d)$"),
+    limit: int = Query(default=1000, ge=1, le=5000),
+):
+    return {"metric": "temperature.celsius", "range": range, "samples": history("temperature.celsius", _range_start(range), limit)}
 
 
 @app.get("/api/metrics/disk")

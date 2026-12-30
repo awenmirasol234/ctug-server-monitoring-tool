@@ -44,6 +44,8 @@ export async function renderOverview(root, state, onHostLoaded) {
   const activeAlerts = (alertsData.alerts || []).filter((a) => a.status === "active");
   const services = data.services || [];
   const servicesUp = services.filter((s) => s.status === "up").length;
+  const sensors = data.sensors || [];
+  const peakTemp = sensors.reduce((max, s) => (s.celsius > max ? s.celsius : max), -Infinity);
 
   const banner = el(
     "section",
@@ -69,6 +71,7 @@ export async function renderOverview(root, state, onHostLoaded) {
     el(
       "div",
       { class: "host-banner-stats" },
+      Number.isFinite(peakTemp) ? statusBadge(peakTemp >= 85 ? "critical" : peakTemp >= 70 ? "warning" : "ok", `${peakTemp.toFixed(1)} °C peak`) : null,
       statusBadge(activeAlerts.length ? "critical" : "online", `${activeAlerts.length} active alerts`),
       statusBadge(data.containers?.unhealthy ? "warning" : "running", `${data.containers?.running ?? 0} containers`),
       statusBadge(services.length && servicesUp < services.length ? "warning" : "up", `${servicesUp}/${services.length} apps up`),

@@ -1,3 +1,5 @@
+from pathlib import Path
+import tempfile
 import unittest
 
 from app.collectors.cpu import calculate_usage
@@ -6,6 +8,7 @@ from app.collectors.disk import parse_mounts
 from app.collectors.memory import parse_meminfo
 from app.collectors.network import NetworkRates, parse_net_dev
 from app.collectors.processes import cpu_percent as process_cpu_percent
+from app.collectors.sensors import collect as collect_sensors
 
 
 class CollectorCalculationTests(unittest.TestCase):
@@ -63,6 +66,38 @@ class CollectorCalculationTests(unittest.TestCase):
         self.assertEqual(process_cpu_percent(100, 200, 2, 100), 50)
         self.assertIsNone(process_cpu_percent(200, 100, 2, 100))
         self.assertIsNone(process_cpu_percent(100, 110, 0, 100))
+
+    def test_sensors_parses_hwmon_thermal_and_ignores_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(collect_sensors(root), [])
+            hw = root / "class" / "hwmon" / "hwmon0"
+            hw.mkdir(parents=True)
+            (hw / "name").write_text("coretemp\n")
+            (hw / "temp1_input").write_text("45200\n")
+            (hw / "temp1_label").write_text("Package id 0\n")
+            (hw / "temp1_crit").write_text("100000\n")
+            (hw / "temp2_input").write_text("not-a-number\n")
+
+            tz = root / "class" / "thermal" / "thermal_zone0"
+            tz.mkdir(parents=True)
+            (tz / "type").write_text("acpitz\n")
+            (tz / "temp").write_text("38500\n")
+
+            readings = collect_sensors(root)
+            self.assertEqual(len(readings), 2)
+            self.assertEqual(readings[0], {
+                "source_id": "hwmon0:temp1",
+                "label": "coretemp (Package id 0)",
+                "celsius": 45.2,
+                "critical_celsius": 100.0,
+            })
+            self.assertEqual(readings[1], {
+                "source_id": "thermal_zone0",
+                "label": "acpitz",
+                "celsius": 38.5,
+                "critical_celsius": None,
+            })
 
 
 if __name__ == "__main__":

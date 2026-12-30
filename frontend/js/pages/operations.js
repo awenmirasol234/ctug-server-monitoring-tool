@@ -26,6 +26,7 @@ export async function renderAlerts(root, state) {
       el("option", { value: "cpu.usage_percent", text: "CPU usage %" }),
       el("option", { value: "memory.usage_percent", text: "Memory usage %" }),
       el("option", { value: "disk.usage_percent", text: "Disk usage %" }),
+      el("option", { value: "temperature.celsius", text: "Temperature (°C)" }),
       el("option", { value: "service.unavailable", text: "Application unavailable" }),
       el("option", { value: "container.state", text: "Container state" }),
     );
@@ -89,7 +90,7 @@ export async function renderAlerts(root, state) {
         if (!form.reportValidity()) return;
         const fd = new FormData(form);
         const metric = fd.get("metric_name");
-        const isNumeric = ["cpu.usage_percent", "memory.usage_percent", "disk.usage_percent"].includes(metric);
+        const isNumeric = ["cpu.usage_percent", "memory.usage_percent", "disk.usage_percent", "temperature.celsius"].includes(metric);
         const payload = {
           name: fd.get("name").trim(),
           metric_name: metric,

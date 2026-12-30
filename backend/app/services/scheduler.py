@@ -4,7 +4,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from app.collectors import cpu, disk, docker, memory, network, processes, system
+from app.collectors import cpu, disk, docker, memory, network, processes, sensors, system
 from app.database.connection import connection
 from app.database.queries import (
     COLLECTOR_EVENT_INSERT_SQL,
@@ -28,6 +28,7 @@ latest_system: dict = {}
 latest_containers: list[dict] = []
 latest_disk: list[dict] = []
 latest_network: list[dict] = []
+latest_sensors: list[dict] = []
 network_rates = network.NetworkRates()
 cpu_previous: dict[str, list[int]] = {}
 docker_previous: dict[str, dict] = {}
@@ -132,6 +133,17 @@ def collect_system() -> None:
     save_metrics([
         _metric("system.uptime_seconds", details["uptime_seconds"], "seconds"),
         _metric("system.cpu_count", details["cpu_count"], "count"),
+    ])
+
+
+def collect_sensors() -> None:
+    global latest_sensors
+    sys_root = os.getenv("HOST_SYS_PATH") or ("/host/sys" if os.path.isdir("/host/sys") else "/sys")
+    readings = sensors.collect(sys_root)
+    latest_sensors = readings
+    save_metrics([
+        _metric("temperature.celsius", item["celsius"], "celsius", item["source_id"])
+        for item in readings
     ])
 
 
@@ -253,6 +265,7 @@ async def run_scheduler() -> None:
         ("cpu", interval("CPU", 5), collect_cpu), ("memory", interval("MEMORY", 5), collect_memory),
         ("network", interval("NETWORK", 5), collect_network), ("disk", interval("DISK", 30), collect_disk),
         ("processes", interval("PROCESSES", 15), collect_processes), ("system", interval("SYSTEM", 300), collect_system),
+        ("sensors", interval("SENSORS", 15), collect_sensors),
         ("retention", interval("RETENTION", 3600), run_retention),
         ("services", interval("SERVICES", 5), collect_services), ("alerts", interval("ALERTS", 5), evaluate_alerts),
     ]
