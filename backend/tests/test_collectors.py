@@ -45,12 +45,18 @@ class CollectorCalculationTests(unittest.TestCase):
         text = "Inter-| Receive | Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\neth0: 100 2 0 0 0 0 0 0 200 3 0 0 0 0 0 0\n"
         counters = parse_net_dev(text)
         rates = NetworkRates()
-        self.assertIsNone(rates.update(counters, 10)["eth0"]["rx_bytes_per_second"])
-        changed = {"eth0": {**counters["eth0"], "rx_bytes": 160, "tx_bytes": 230}}
+        first = rates.update(counters, 10)["eth0"]
+        self.assertIsNone(first["rx_bytes_per_second"])
+        self.assertIsNone(first["rx_packets_per_second"])
+        changed = {"eth0": {**counters["eth0"], "rx_bytes": 160, "tx_bytes": 230, "rx_packets": 11, "tx_packets": 6}}
         result = rates.update(changed, 13)["eth0"]
         self.assertEqual(result["rx_bytes_per_second"], 20)
-        reset = {"eth0": {**changed["eth0"], "rx_bytes": 1}}
-        self.assertIsNone(rates.update(reset, 14)["eth0"]["rx_bytes_per_second"])
+        self.assertEqual(result["rx_packets_per_second"], 3)
+        self.assertEqual(result["tx_packets_per_second"], 1)
+        reset = {"eth0": {**changed["eth0"], "rx_bytes": 1, "rx_packets": 0}}
+        reset_res = rates.update(reset, 14)["eth0"]
+        self.assertIsNone(reset_res["rx_bytes_per_second"])
+        self.assertIsNone(reset_res["rx_packets_per_second"])
         self.assertNotIn("gone", rates.update({}, 15))
 
     def test_mount_parser_excludes_pseudo_filesystems_and_unescapes_spaces(self):

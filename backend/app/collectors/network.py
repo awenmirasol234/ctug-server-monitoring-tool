@@ -30,14 +30,24 @@ class NetworkRates:
         for interface, values in counters.items():
             previous = self.previous.get(interface)
             elapsed = now - previous[0] if previous else 0
-            rx_rate = tx_rate = None
+            rx_rate = tx_rate = rx_pps = tx_pps = None
             if previous and elapsed > 0:
                 old = previous[1]
                 if values["rx_bytes"] >= old["rx_bytes"]:
                     rx_rate = (values["rx_bytes"] - old["rx_bytes"]) / elapsed
                 if values["tx_bytes"] >= old["tx_bytes"]:
                     tx_rate = (values["tx_bytes"] - old["tx_bytes"]) / elapsed
-            result[interface] = {**values, "rx_bytes_per_second": rx_rate, "tx_bytes_per_second": tx_rate}
+                if values["rx_packets"] >= old["rx_packets"]:
+                    rx_pps = (values["rx_packets"] - old["rx_packets"]) / elapsed
+                if values["tx_packets"] >= old["tx_packets"]:
+                    tx_pps = (values["tx_packets"] - old["tx_packets"]) / elapsed
+            result[interface] = {
+                **values,
+                "rx_bytes_per_second": rx_rate,
+                "tx_bytes_per_second": tx_rate,
+                "rx_packets_per_second": rx_pps,
+                "tx_packets_per_second": tx_pps,
+            }
             self.previous[interface] = (now, values.copy())
         self.previous = {name: value for name, value in self.previous.items() if name in counters}
         return result

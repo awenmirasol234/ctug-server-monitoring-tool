@@ -94,8 +94,8 @@ function connectStream() {
   stream = new EventSource("/api/stream");
   stream.onopen = () => setConnection(true, "Live stream");
   stream.onmessage = () => {
-    if (state.route === "overview" && modalRoot.hidden && loginPanel.hidden) {
-      navigate("overview", { silent: true });
+    if (["overview", "network"].includes(state.route) && modalRoot.hidden && loginPanel.hidden) {
+      navigate(state.route, { silent: true });
     }
   };
   stream.addEventListener("error", () => setConnection(false, "Reconnecting…"));

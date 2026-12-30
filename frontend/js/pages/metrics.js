@@ -1,4 +1,5 @@
 import { api, formatBytes, formatDateTime, formatPercent, formatRate, formatTime, thresholdTone } from "../api.js";
+import { renderPacketDiagram } from "../packet_diagram.js";
 import { card, dataTable, el, kpiCard, rangeSelect, renderChart } from "../ui.js";
 
 export async function renderCpu(root, state) {
@@ -277,7 +278,19 @@ export async function renderNetwork(root, state) {
     body: chartBox,
   });
 
-  root.replaceChildren(tableCard, chartCard);
+  const diagramCard = renderPacketDiagram({
+    hostname: overview.system?.hostname,
+    interfaces,
+    selectedIface: state.selectedIface,
+    onSelectIface: (iface) => {
+      state.selectedIface = iface;
+      state.reload();
+    },
+    containersRunning: overview.containers?.running ?? 0,
+    appsUp: (overview.services || []).filter((s) => s.status === "up").length,
+  });
+
+  root.replaceChildren(diagramCard, tableCard, chartCard);
   renderChart(chartBox, {
     labels: timestamps.map((t) => formatTime(t)),
     datasets,
