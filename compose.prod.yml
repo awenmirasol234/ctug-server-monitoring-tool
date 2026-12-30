@@ -89,6 +89,8 @@ services:
       - docker_api
     restart: unless-stopped
     read_only: true
+    tmpfs:
+      - /usr/local/etc/haproxy
     security_opt:
       - no-new-privileges:true
 
