@@ -15,7 +15,11 @@ export async function api(path, options = {}) {
     try {
       const payload = await response.json();
       if (payload?.detail) {
-        message = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail);
+        if (Array.isArray(payload.detail)) {
+          message = payload.detail.map((d) => (d.msg || "").replace(/^Value error,\s*/i, "") || JSON.stringify(d)).join("; ");
+        } else {
+          message = typeof payload.detail === "string" ? payload.detail : JSON.stringify(payload.detail);
+        }
       }
     } catch {
       // Ignore non-JSON error bodies

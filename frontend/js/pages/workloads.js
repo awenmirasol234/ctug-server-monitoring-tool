@@ -155,11 +155,34 @@ export async function renderApplications(root, state) {
       "form",
       { class: "form-stack" },
       el("label", { class: "field" }, el("span", { text: "Display name" }), el("input", { name: "name", required: true, value: existing?.name || "", placeholder: "e.g. Public Website" })),
-      el("label", { class: "field" }, el("span", { text: "Website / Health-check URL" }), el("input", { name: "url", type: "url", required: true, value: existing?.url || "", placeholder: "http://localhost:4000/" }), el("span", { class: "field-hint", text: "Supports public or local URLs (e.g. http://localhost:4000/)." })),
+      el("label", { class: "field" }, el("span", { text: "Website / App URL" }), el("input", { name: "url", type: "url", required: true, value: existing?.url || "", placeholder: "http://localhost:4000/" }), el("span", { class: "field-hint", text: "Any page or /health URL (public or local like http://localhost:4000/)." })),
+      el(
+        "div",
+        { class: "field" },
+        el("span", { text: "Check mode (for apps with or without /health)" }),
+        el(
+          "div",
+          { class: "preset-row" },
+          [
+            ["Standard (200)", "200"],
+            ["Page / Redirect (200-399)", "200-399"],
+            ["Alive / No Health Ping (200-499)", "200-499"],
+          ].map(([label, code]) =>
+            el("button", {
+              class: "preset-chip",
+              type: "button",
+              text: label,
+              onClick: () => {
+                form.elements.expected_status.value = code;
+              },
+            }),
+          ),
+        ),
+      ),
       el(
         "div",
         { class: "form-grid" },
-        el("label", { class: "field" }, el("span", { text: "Expected HTTP code" }), el("input", { name: "expected_status", required: true, value: existing?.expected_status || "200", placeholder: "200 or 200-299" }), el("span", { class: "field-hint", text: "200 means normal OK" })),
+        el("label", { class: "field" }, el("span", { text: "Expected HTTP code" }), el("input", { name: "expected_status", required: true, value: existing?.expected_status || "200", placeholder: "200 or 200-499" }), el("span", { class: "field-hint", text: "Use 200-499 if app has no /health" })),
         el("label", { class: "field" }, el("span", { text: "Check every (sec)" }), el("input", { name: "interval_seconds", type: "number", min: 30, max: 86400, required: true, value: existing?.interval_seconds ?? 30 }), el("span", { class: "field-hint", text: "Minimum 30 seconds" })),
         el("label", { class: "field" }, el("span", { text: "Timeout (sec)" }), el("input", { name: "timeout_seconds", type: "number", min: 1, max: 10, required: true, value: existing?.timeout_seconds ?? 5 }), el("span", { class: "field-hint", text: "1 to 10 seconds" })),
       ),
