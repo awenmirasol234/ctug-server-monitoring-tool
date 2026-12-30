@@ -13,27 +13,22 @@ cp .env.example .env
 # Put generated values in .env:
 # python -c "from app.auth import hash_password; print(hash_password(input('Password: ')))"
 # python -c "import secrets; print(secrets.token_urlsafe(32))"
-docker compose up --build
+docker compose pull
+docker compose up -d
 ```
 
-Set `AUTH_PASSWORD_HASH` and `AUTH_SESSION_SECRET` in `.env` before startup; the backend intentionally refuses to start without them. Generate the values while in `backend/`, then paste them into `.env`. For local HTTP set `AUTH_COOKIE_SECURE=false`; use `true` behind TLS in production. Open `http://<server-lan-ip>:8088` and sign in. Set `FRONTEND_PORT` if that port is taken. The backend has no published host port. For a Linux deployment, include `compose.host.yaml` to read host `/proc`, `/sys`, filesystem capacity, and Docker:
+Set `AUTH_PASSWORD_HASH` and `AUTH_SESSION_SECRET` in `.env` before startup; the backend intentionally refuses to start without them. Generate the values while in `backend/`, then paste them into `.env`. For local HTTP set `AUTH_COOKIE_SECURE=false`; use `true` behind TLS in production. Open `http://<server-lan-ip>:8088` and sign in. Set `FRONTEND_PORT` if that port is taken. The backend has no published host port. The Compose file reads host `/proc`, `/sys`, filesystem capacity, and Docker:
 
 ```sh
-docker compose -f compose.yaml -f compose.host.yaml up --build -d
-```
-
-The standalone production runtime combines those files:
-
-```sh
-docker compose -f compose.prod.yml pull
-docker compose -f compose.prod.yml up -d
+docker compose pull
+docker compose up -d
 ```
 
 Or run `python deploy.py` to pull the images and force-recreate the stack.
 
 On Linux, ensure the backend's unprivileged UID can write the persistent data directory: `sudo chown 10001:10001 data`. `HEALTH_CHECK_ALLOWED_HOSTS` is an optional comma-separated exact-host allowlist for trusted internal destinations; without it, checks must resolve only to public IPs.
 
-That override uses host PID visibility and mounts `/` read-only to calculate host filesystem capacity. It also adds a Docker socket proxy on a private network; the proxy allows Docker container reads and denies POST operations. The backend never receives the socket itself. Read-only does not mean low risk: backend compromise could expose host files, and the proxy still reveals container metadata and stats. Review these mounts before deployment and restrict dashboard access. The base Compose file remains usable for development without Linux host mounts or Docker access.
+The Compose file uses host PID visibility and mounts `/` read-only to calculate host filesystem capacity. It also adds a Docker socket proxy on a private network; the proxy allows Docker container reads and denies POST operations. The backend never receives the socket itself. Read-only does not mean low risk: backend compromise could expose host files, and the proxy still reveals container metadata and stats. Review these mounts before deployment and restrict dashboard access.
 
 ## Local development
 
@@ -78,7 +73,7 @@ Collectors run independently in the backend (CPU, memory, network every 5 second
 
 ## Security and deployment notes
 
-The current Compose deployment listens on all host network interfaces, so devices that can reach the server may open port `8088`. Protect it with the signed login cookie, and allow the port only from trusted LAN devices in the server firewall. Login uses PBKDF2-SHA256 password hashes and has a per-client attempt limit. HTTP traffic is not encrypted; use TLS for production. Health checks pin DNS to a validated address, reject redirects, and block non-public addresses unless the exact hostname is explicitly allowlisted. The Linux host override is intentionally separate because it requires privileged host visibility.
+The current Compose deployment listens on all host network interfaces, so devices that can reach the server may open port `8088`. Protect it with the signed login cookie, and allow the port only from trusted LAN devices in the server firewall. Login uses PBKDF2-SHA256 password hashes and has a per-client attempt limit. HTTP traffic is not encrypted; use TLS for production. Health checks pin DNS to a validated address, reject redirects, and block non-public addresses unless the exact hostname is explicitly allowlisted.
 
 The Docker proxy allows container GET endpoints and denies POST operations. The socket is mounted read-only into the proxy, not the backend; a read-only socket mount alone is not an API permission boundary. Host `/` is mounted read-only for filesystem stats, so a compromised backend could still read host files. Review both privileges before production use.
 
@@ -89,7 +84,8 @@ Before upgrades, stop the backend so SQLite can checkpoint, then copy the databa
 ```sh
 docker compose stop backend
 cp data/ctug-monitor.db "data/ctug-monitor.db.backup-$(date +%Y%m%d%H%M%S)"
-docker compose up --build -d
+docker compose pull
+docker compose up -d
 ```
 
 Migrations run transactionally on startup and are never edited after release. Keep the backup until the new health endpoint and dashboard work. To restore, stop the stack, replace `data/ctug-monitor.db` with the backup, and start Compose again. A failed migration aborts backend startup; restore the backup or fix the migration before restarting.
@@ -99,8 +95,8 @@ The frontend is published on host port `8088`. Restrict it with the server firew
 ## Troubleshooting
 
 - Backend unhealthy at startup: check `AUTH_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, backend logs, and ownership of `data/` (`10001:10001`).
-- No disk/process host data: confirm deployment used `compose.host.yaml` and its `/proc`, `/sys`, and `/` mounts.
-- No containers: check `docker-proxy` logs and the host socket path; host Docker access is not enabled by the base Compose file.
+- No disk/process host data: confirm the `/proc`, `/sys`, and `/` mounts in `compose.yaml`.
+- No containers: check `docker-proxy` logs and the host socket path.
 - Application checks rejected: use an HTTP(S) URL resolving to public addresses, or add the exact trusted hostname to `HEALTH_CHECK_ALLOWED_HOSTS`.
 - Collector failures and freshness are available from the authenticated overview and `/api/events`.
 

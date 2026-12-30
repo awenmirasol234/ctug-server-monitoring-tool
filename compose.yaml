@@ -1,7 +1,9 @@
 services:
   backend:
     container_name: ctug-monitor-backend
-    build: ./backend
+    image: ghcr.io/awenmirasol234/csmt-backend:latest
+    pull_policy: always
+    pid: host
     environment:
       DATABASE_PATH: ${DATABASE_PATH:-/data/ctug-monitor.db}
       AUTH_USERNAME: ${AUTH_USERNAME:-admin}
@@ -9,6 +11,9 @@ services:
       AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
       HEALTH_CHECK_ALLOWED_HOSTS: ${HEALTH_CHECK_ALLOWED_HOSTS:-}
+      HOST_PROC_PATH: /host/proc
+      HOST_ROOT_PATH: /host/root
+      DOCKER_API_URL: http://docker-proxy:2375
       CPU_INTERVAL_SECONDS: ${CPU_INTERVAL_SECONDS:-5}
       MEMORY_INTERVAL_SECONDS: ${MEMORY_INTERVAL_SECONDS:-5}
       NETWORK_INTERVAL_SECONDS: ${NETWORK_INTERVAL_SECONDS:-5}
@@ -27,7 +32,23 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - ./data:/data
-    networks: [monitoring]
+      - type: bind
+        source: /proc
+        target: /host/proc
+        read_only: true
+      - type: bind
+        source: /sys
+        target: /host/sys
+        read_only: true
+      - type: bind
+        source: /
+        target: /host/root
+        read_only: true
+        bind:
+          propagation: rslave
+    networks:
+      - monitoring
+      - docker_api
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
@@ -37,19 +58,41 @@ services:
 
   frontend:
     container_name: ctug-monitor-frontend
-    build: ./frontend
+    image: ghcr.io/awenmirasol234/csmt-frontend:latest
+    pull_policy: always
     depends_on:
       backend:
         condition: service_healthy
     ports:
       - "0.0.0.0:${FRONTEND_PORT:-8088}:8080"
-    networks: [monitoring]
+    networks:
+      - monitoring
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 30s
       timeout: 5s
       retries: 3
+
+  docker-proxy:
+    container_name: ctug-monitor-docker-proxy
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      CONTAINERS: "1"
+      INFO: "1"
+      PING: "1"
+      VERSION: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker_api
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /usr/local/etc/haproxy
+    security_opt:
+      - no-new-privileges:true
 
 networks:
   monitoring:
