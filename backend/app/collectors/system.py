@@ -21,12 +21,20 @@ def collect(proc_root: str | Path = "/proc", host_root: str | Path = "/") -> dic
                 os_release[key] = value.strip('"')
     except OSError:
         pass
+    try:
+        kernel = (root / "sys/kernel/osrelease").read_text().strip()
+    except OSError:
+        kernel = platform.release()
+    try:
+        cpu_count = sum(1 for line in (root / "cpuinfo").read_text().splitlines() if line.startswith("processor\t") or line.startswith("processor "))
+    except OSError:
+        cpu_count = 0
     return {
         "hostname": hostname,
         "os": os_release.get("PRETTY_NAME", platform.platform()),
-        "kernel": platform.release(),
+        "kernel": kernel,
         "architecture": platform.machine(),
-        "cpu_count": os.cpu_count() or 0,
+        "cpu_count": cpu_count or os.cpu_count() or 0,
         "uptime_seconds": uptime,
         "boot_time": time.time() - uptime,
     }

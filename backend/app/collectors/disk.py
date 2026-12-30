@@ -4,7 +4,8 @@ import os
 PSEUDO_FILESYSTEMS = {
     "proc", "sysfs", "tmpfs", "devtmpfs", "devpts", "cgroup", "cgroup2",
     "securityfs", "debugfs", "tracefs", "pstore", "configfs", "mqueue",
-    "hugetlbfs", "fusectl", "rpc_pipefs", "autofs",
+    "hugetlbfs", "fusectl", "rpc_pipefs", "autofs", "squashfs", "overlay",
+    "nsfs", "ramfs",
 }
 
 

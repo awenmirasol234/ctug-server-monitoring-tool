@@ -9,6 +9,7 @@ from app.collectors.memory import parse_meminfo
 from app.collectors.network import NetworkRates, parse_net_dev
 from app.collectors.processes import cpu_percent as process_cpu_percent
 from app.collectors.sensors import collect as collect_sensors
+from app.collectors.system import collect as collect_system
 
 
 class CollectorCalculationTests(unittest.TestCase):
@@ -63,7 +64,9 @@ class CollectorCalculationTests(unittest.TestCase):
         mounts = parse_mounts(
             "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n"
             "2 1 0:2 / /proc rw - proc proc rw\n"
-            "3 1 8:2 / /srv/data\\040dir rw - xfs /dev/sdb1 rw\n"
+            "3 1 7:1 / /snap/core20/1 ro - squashfs /dev/loop0 ro\n"
+            "4 1 0:3 / /var/lib/docker/overlay2/abc/merged rw - overlay overlay rw\n"
+            "5 1 8:2 / /srv/data\\040dir rw - xfs /dev/sdb1 rw\n"
         )
         self.assertEqual(mounts, [("/dev/sda1", "/", "ext4"), ("/dev/sdb1", "/srv/data dir", "xfs")])
 
@@ -104,6 +107,25 @@ class CollectorCalculationTests(unittest.TestCase):
                 "celsius": 38.5,
                 "critical_celsius": None,
             })
+
+    def test_system_reads_host_proc_and_os_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp) / "proc"
+            host = Path(tmp) / "host"
+            (proc / "sys/kernel").mkdir(parents=True)
+            (host / "etc").mkdir(parents=True)
+            (proc / "uptime").write_text("1234.5 500.0\n")
+            (proc / "sys/kernel/hostname").write_text("ubuntu-prod\n")
+            (proc / "sys/kernel/osrelease").write_text("6.8.0-45-generic\n")
+            (proc / "cpuinfo").write_text("processor\t: 0\nprocessor\t: 1\nprocessor\t: 2\nprocessor\t: 3\n")
+            (host / "etc/os-release").write_text('PRETTY_NAME="Ubuntu 24.04.1 LTS"\n')
+
+            info = collect_system(proc, host)
+            self.assertEqual(info["hostname"], "ubuntu-prod")
+            self.assertEqual(info["kernel"], "6.8.0-45-generic")
+            self.assertEqual(info["cpu_count"], 4)
+            self.assertEqual(info["os"], "Ubuntu 24.04.1 LTS")
+            self.assertAlmostEqual(info["uptime_seconds"], 1234.5)
 
 
 if __name__ == "__main__":

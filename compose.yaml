@@ -12,6 +12,7 @@ services:
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
       HEALTH_CHECK_ALLOWED_HOSTS: ${HEALTH_CHECK_ALLOWED_HOSTS:-}
       HOST_PROC_PATH: /host/proc
+      HOST_SYS_PATH: /host/sys
       HOST_ROOT_PATH: /host/root
       DOCKER_API_URL: http://docker-proxy:2375
       CPU_INTERVAL_SECONDS: ${CPU_INTERVAL_SECONDS:-5}

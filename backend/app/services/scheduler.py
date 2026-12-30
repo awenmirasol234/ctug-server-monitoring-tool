@@ -40,9 +40,13 @@ def _metric(name: str, value: float | int, unit: str, source_id: str | None = No
     return {"name": name, "value": value, "unit": unit, "source_id": source_id}
 
 
+def _host_proc(subpath: str) -> str:
+    return os.path.join(os.getenv("HOST_PROC_PATH", "/proc"), subpath)
+
+
 def collect_cpu() -> None:
     global cpu_previous
-    current = cpu.read_counters()
+    current = cpu.read_counters(_host_proc("stat"))
     rows = []
     for core, counters in current.items():
         calculated = cpu.calculate_usage(cpu_previous.get(core), counters)
@@ -51,21 +55,28 @@ def collect_cpu() -> None:
             rows.extend(_metric(f"cpu.{name}", value, "percent", core) for name, value in calculated.items())
     cpu_previous = {core: value for core, value in cpu_previous.items() if core in current}
     try:
-        load1, load5, load15 = os.getloadavg()
+        with open(_host_proc("loadavg")) as f:
+            parts = f.read().split()
+        load1, load5, load15 = float(parts[0]), float(parts[1]), float(parts[2])
         rows.extend([_metric("load.1m", load1, "load"), _metric("load.5m", load5, "load"), _metric("load.15m", load15, "load")])
-    except (OSError, AttributeError):
-        pass
+    except (OSError, ValueError, IndexError):
+        try:
+            load1, load5, load15 = os.getloadavg()
+            rows.extend([_metric("load.1m", load1, "load"), _metric("load.5m", load5, "load"), _metric("load.15m", load15, "load")])
+        except (OSError, AttributeError):
+            pass
     save_metrics(rows)
 
 
 def collect_memory() -> None:
-    values = memory.collect()
+    values = memory.collect(_host_proc("meminfo"))
     save_metrics(_metric(f"memory.{name}", value, "percent" if name.endswith("percent") else "bytes") for name, value in values.items())
 
 
 def collect_network() -> None:
     global latest_network
-    data = network_rates.update(network.collect(), time.monotonic())
+    net_dev = _host_proc("1/net/dev") if os.path.exists(_host_proc("1/net/dev")) else _host_proc("net/dev")
+    data = network_rates.update(network.collect(net_dev), time.monotonic())
     at = timestamp()
     latest_network = [
         {"interface": interface, "metric_name": name, "metric_value": value}

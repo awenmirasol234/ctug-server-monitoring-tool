@@ -3,6 +3,7 @@ services:
     pid: host
     environment:
       HOST_PROC_PATH: /host/proc
+      HOST_SYS_PATH: /host/sys
       HOST_ROOT_PATH: /host/root
       DOCKER_API_URL: http://docker-proxy:2375
     networks: [monitoring, docker_api]
