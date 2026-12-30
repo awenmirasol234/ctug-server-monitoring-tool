@@ -7,6 +7,16 @@ from unittest.mock import patch
 
 from app.auth import hash_password, issue_session, valid_session, validate_config, verify_password
 from app.database.connection import apply_migrations, connection
+from app.database.queries import (
+    TEST_ALERT_COUNT_SQL,
+    TEST_ALERT_RULE_INSERT_SQL,
+    TEST_ALERT_STATUS_SQL,
+    TEST_METRIC_ALERT_INSERT_SQL,
+    TEST_METRIC_COUNT_SQL,
+    TEST_METRIC_INSERT_SQL,
+    TEST_METRIC_ROLLUP_INSERT_SQL,
+    TEST_METRIC_ROLLUP_RESULT_SQL,
+)
 from app.services.alerting import evaluate, pending_since
 from app.services.health_checks import check_service, validate_url
 from urllib.parse import urlsplit
@@ -36,13 +46,10 @@ class MetricServiceTests(unittest.TestCase):
             old = (datetime.now(timezone.utc) - timedelta(days=20)).isoformat().replace("+00:00", "Z")
             fresh = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
             with connection() as db:
-                db.executemany(
-                    "INSERT INTO metric_samples(metric_name, metric_value, unit, recorded_at) VALUES ('x', 1, 'count', ?)",
-                    [(old,)] * 5 + [(fresh,)],
-                )
+                db.executemany(TEST_METRIC_INSERT_SQL, [(old,)] * 5 + [(fresh,)])
             removed = run_retention(batch_size=2)
             with connection() as db:
-                count = db.execute("SELECT COUNT(*) FROM metric_samples").fetchone()[0]
+                count = db.execute(TEST_METRIC_COUNT_SQL).fetchone()[0]
             self.assertGreaterEqual(removed, 5)
             self.assertEqual(count, 1)
 
@@ -51,13 +58,10 @@ class MetricServiceTests(unittest.TestCase):
             apply_migrations()
             old = (datetime.now(timezone.utc) - timedelta(days=15)).isoformat().replace("+00:00", "Z")
             with connection() as db:
-                db.executemany(
-                    "INSERT INTO metric_samples(metric_name, metric_value, unit, source_id, recorded_at) VALUES ('cpu.usage_percent', ?, 'percent', 'cpu', ?)",
-                    [(20, old), (40, old)],
-                )
+                db.executemany(TEST_METRIC_ROLLUP_INSERT_SQL, [(20, old), (40, old)])
             run_retention()
             with connection() as db:
-                row = db.execute("SELECT avg_value, min_value, max_value, sample_count FROM metric_rollups WHERE metric_name='cpu.usage_percent'").fetchone()
+                row = db.execute(TEST_METRIC_ROLLUP_RESULT_SQL).fetchone()
             self.assertEqual(tuple(row), (30.0, 20.0, 40.0, 2))
             samples = history("cpu.usage_percent", (datetime.now(timezone.utc) - timedelta(days=30)).isoformat().replace("+00:00", "Z"), 100)
             self.assertEqual(len(samples), 1)
@@ -69,25 +73,20 @@ class MetricServiceTests(unittest.TestCase):
             pending_since.clear()
             now = datetime.now(timezone.utc)
             with connection() as db:
-                db.execute(
-                    """INSERT INTO alert_rules(name, metric_name, operator, threshold, duration_seconds, severity,
-                       enabled, created_at, updated_at, target) VALUES ('CPU high', 'cpu.usage_percent', '>', 90, 10,
-                       'warning', 1, ?, ?, 'cpu')""",
-                    (now.isoformat(), now.isoformat()),
-                )
+                db.execute(TEST_ALERT_RULE_INSERT_SQL, (now.isoformat(), now.isoformat()))
             save_metrics([{"name": "cpu.usage_percent", "value": 95, "unit": "percent", "source_id": "cpu"}])
             evaluate(now)
             evaluate(now + timedelta(seconds=9))
             with connection() as db:
-                self.assertEqual(db.execute("SELECT COUNT(*) FROM alert_events").fetchone()[0], 0)
+                self.assertEqual(db.execute(TEST_ALERT_COUNT_SQL).fetchone()[0], 0)
             evaluate(now + timedelta(seconds=11))
             with connection() as db:
-                self.assertEqual(db.execute("SELECT status FROM alert_events").fetchone()["status"], "active")
+                self.assertEqual(db.execute(TEST_ALERT_STATUS_SQL).fetchone()["status"], "active")
             with connection() as db:
-                db.execute("INSERT INTO metric_samples(metric_name, metric_value, unit, source_id, recorded_at) VALUES ('cpu.usage_percent', 50, 'percent', 'cpu', ?)", ((now + timedelta(seconds=12)).isoformat(),))
+                db.execute(TEST_METRIC_ALERT_INSERT_SQL, ((now + timedelta(seconds=12)).isoformat(),))
             evaluate(now + timedelta(seconds=13))
             with connection() as db:
-                self.assertEqual(db.execute("SELECT status FROM alert_events").fetchone()["status"], "resolved")
+                self.assertEqual(db.execute(TEST_ALERT_STATUS_SQL).fetchone()["status"], "resolved")
 
 
 class HealthCheckTests(unittest.TestCase):

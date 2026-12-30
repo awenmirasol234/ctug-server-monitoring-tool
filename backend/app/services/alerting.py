@@ -1,6 +1,15 @@
 from datetime import datetime, timezone
 
 from app.database.connection import connection
+from app.database.queries import (
+    ALERT_ACTIVE_TARGET_SQL,
+    ALERT_INSERT_SQL,
+    ALERTS_RESOLVE_RULE_SQL,
+    ALERT_RESOLVE_SQL,
+    ALERT_RULES_ALL_SQL,
+    ALERT_TOUCH_SQL,
+    SERVICE_ALERT_TARGETS_SQL,
+)
 from app.services.metrics import latest_metrics, latest_table
 
 pending_since: dict[tuple[int, str], datetime] = {}
@@ -24,12 +33,7 @@ def _targets(rule: dict) -> list[tuple[str, object]]:
     target = rule.get("target")
     if metric_name == "service.unavailable":
         with connection() as db:
-            rows = db.execute(
-                """SELECT service.id, check_result.status FROM monitored_services service
-                   JOIN service_checks check_result ON check_result.id =
-                     (SELECT MAX(id) FROM service_checks WHERE service_id = service.id)
-                   WHERE service.enabled = 1"""
-            )
+            rows = db.execute(SERVICE_ALERT_TARGETS_SQL)
             return [(str(row["id"]), row["status"] != "up") for row in rows if target is None or str(row["id"]) == target]
     if metric_name == "container.state":
         from app.services.scheduler import latest_containers
@@ -53,15 +57,14 @@ def _targets(rule: dict) -> list[tuple[str, object]]:
 def evaluate(now: datetime | None = None) -> None:
     now = now or datetime.now(timezone.utc)
     with connection() as db:
-        rules = [dict(row) for row in db.execute("SELECT * FROM alert_rules")]
+        rules = [dict(row) for row in db.execute(ALERT_RULES_ALL_SQL)]
     for rule in rules:
         if rule["operator"] not in OPERATORS:
             continue
         if not rule["enabled"]:
             with connection() as db:
                 db.execute(
-                    """UPDATE alert_events SET status='resolved', resolved_at=?, last_updated_at=?
-                       WHERE rule_id=? AND status='active'""",
+                    ALERTS_RESOLVE_RULE_SQL,
                     (now.isoformat(), now.isoformat(), rule["id"]),
                 )
             for key in [key for key in pending_since if key[0] == rule["id"]]:
@@ -78,25 +81,18 @@ def evaluate(now: datetime | None = None) -> None:
                 continue
             key = (rule["id"], target)
             with connection() as db:
-                active = db.execute(
-                    "SELECT id FROM alert_events WHERE rule_id = ? AND target = ? AND status = 'active' LIMIT 1",
-                    key,
-                ).fetchone()
+                active = db.execute(ALERT_ACTIVE_TARGET_SQL, key).fetchone()
                 if breached and active is None:
                     started = pending_since.setdefault(key, now)
                     if (now - started).total_seconds() >= rule["duration_seconds"]:
                         db.execute(
-                            """INSERT INTO alert_events(rule_id, target, status, message, triggered_at, last_updated_at)
-                               VALUES (?, ?, 'active', ?, ?, ?)""",
+                            ALERT_INSERT_SQL,
                             (rule["id"], target, f'{rule["name"]} condition met for {target or "host"}', now.isoformat(), now.isoformat()),
                         )
                         pending_since.pop(key, None)
                 elif breached and active:
-                    db.execute("UPDATE alert_events SET last_updated_at = ? WHERE id = ?", (now.isoformat(), active["id"]))
+                    db.execute(ALERT_TOUCH_SQL, (now.isoformat(), active["id"]))
                 elif not breached:
                     pending_since.pop(key, None)
                     if active:
-                        db.execute(
-                            "UPDATE alert_events SET status='resolved', resolved_at=?, last_updated_at=? WHERE id=?",
-                            (now.isoformat(), now.isoformat(), active["id"]),
-                        )
+                        db.execute(ALERT_RESOLVE_SQL, (now.isoformat(), now.isoformat(), active["id"]))

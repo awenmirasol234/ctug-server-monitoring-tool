@@ -12,6 +12,27 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.auth import COOKIE_NAME, issue_session, valid_session, validate_config, verify_password
 from app.database.connection import apply_migrations, connection
+from app.database.queries import (
+    ALERTS_LIST_SQL,
+    ALERTS_RESOLVE_RULE_SQL,
+    ALERT_RULE_DELETE_SQL,
+    ALERT_RULE_GET_SQL,
+    ALERT_RULE_INSERT_SQL,
+    ALERT_RULE_UPDATE_SQL,
+    ALERT_RULES_LIST_SQL,
+    DB_HEALTH_CHECK_SQL,
+    DB_LATEST_SCHEMA_VERSION_SQL,
+    EVENTS_LIST_SQL,
+    SERVICE_COUNT_SQL,
+    SERVICE_DELETE_SQL,
+    SERVICE_EXISTS_SQL,
+    SERVICE_GET_SQL,
+    SERVICE_HISTORY_SQL,
+    SERVICE_INSERT_SQL,
+    SERVICE_RECENT_CHECKS_SQL,
+    SERVICE_SUMMARY_SQL,
+    SERVICE_UPDATE_SQL,
+)
 from app.services import scheduler
 from app.services.alerting import OPERATORS
 from app.services.health_checks import validate_url
@@ -146,17 +167,15 @@ class RuleInput(BaseModel):
 @app.get("/api/health")
 def health():
     with connection() as db:
-        db.execute("SELECT 1").fetchone()
-        version = db.execute(
-            "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1"
-        ).fetchone()
+        db.execute(DB_HEALTH_CHECK_SQL).fetchone()
+        version = db.execute(DB_LATEST_SCHEMA_VERSION_SQL).fetchone()
     return {"status": "ok", "database": "ok", "schema_version": version["version"] if version else None}
 
 
 @app.get("/api/diagnostics")
 def diagnostics():
     with connection() as db:
-        db.execute("SELECT 1").fetchone()
+        db.execute(DB_HEALTH_CHECK_SQL).fetchone()
     return {"status": "ok", "database": "ok", "collectors": scheduler.freshness.copy()}
 
 
@@ -191,18 +210,10 @@ def overview():
 
 def service_summary():
     with connection() as db:
-        services = db.execute(
-            """SELECT service.*, check_result.status, check_result.checked_at, check_result.response_time_ms
-               FROM monitored_services service LEFT JOIN service_checks check_result
-               ON check_result.id = (SELECT MAX(id) FROM service_checks WHERE service_id = service.id)
-               ORDER BY service.id"""
-        ).fetchall()
+        services = db.execute(SERVICE_SUMMARY_SQL).fetchall()
         result = []
         for service in services:
-            failures = db.execute(
-                "SELECT status FROM service_checks WHERE service_id = ? ORDER BY id DESC LIMIT 100",
-                (service["id"],),
-            ).fetchall()
+            failures = db.execute(SERVICE_RECENT_CHECKS_SQL, (service["id"],)).fetchall()
             consecutive = 0
             for check in failures:
                 if check["status"] != "up":
@@ -222,13 +233,11 @@ def get_services():
 def create_service(service: ServiceInput):
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     with connection() as db:
-        count = db.execute("SELECT COUNT(*) FROM monitored_services").fetchone()[0]
+        count = db.execute(SERVICE_COUNT_SQL).fetchone()[0]
         if count >= 100:
             raise HTTPException(status_code=409, detail="Maximum monitored service count reached")
         cursor = db.execute(
-            """INSERT INTO monitored_services(name, url, enabled, interval_seconds, timeout_seconds,
-                 expected_status, created_at, updated_at, expected_body)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            SERVICE_INSERT_SQL,
             (service.name, service.url, service.enabled, service.interval_seconds, service.timeout_seconds,
              service.expected_status, now, now, service.expected_body),
         )
@@ -242,7 +251,7 @@ def update_service(service_id: int, updates: dict):
     if not updates or set(updates) - allowed:
         raise HTTPException(status_code=400, detail="No valid service fields supplied")
     with connection() as db:
-        current = db.execute("SELECT * FROM monitored_services WHERE id = ?", (service_id,)).fetchone()
+        current = db.execute(SERVICE_GET_SQL, (service_id,)).fetchone()
         if current is None:
             raise HTTPException(status_code=404, detail="Service not found")
         merged = {key: current[key] for key in allowed}
@@ -254,8 +263,7 @@ def update_service(service_id: int, updates: dict):
         values = validated.model_dump()
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         db.execute(
-            """UPDATE monitored_services SET name=?, url=?, enabled=?, interval_seconds=?, timeout_seconds=?,
-               expected_status=?, expected_body=?, updated_at=? WHERE id=?""",
+            SERVICE_UPDATE_SQL,
             (values["name"], values["url"], values["enabled"], values["interval_seconds"], values["timeout_seconds"],
              values["expected_status"], values["expected_body"], now, service_id),
         )
@@ -265,7 +273,7 @@ def update_service(service_id: int, updates: dict):
 @app.delete("/api/services/{service_id}", status_code=204)
 def delete_service(service_id: int):
     with connection() as db:
-        cursor = db.execute("DELETE FROM monitored_services WHERE id = ?", (service_id,))
+        cursor = db.execute(SERVICE_DELETE_SQL, (service_id,))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Service not found")
 
@@ -273,21 +281,17 @@ def delete_service(service_id: int):
 @app.get("/api/services/{service_id}/history")
 def service_history(service_id: int, limit: int = Query(default=100, ge=1, le=1000)):
     with connection() as db:
-        exists = db.execute("SELECT 1 FROM monitored_services WHERE id = ?", (service_id,)).fetchone()
+        exists = db.execute(SERVICE_EXISTS_SQL, (service_id,)).fetchone()
         if exists is None:
             raise HTTPException(status_code=404, detail="Service not found")
-        rows = db.execute(
-            """SELECT status, status_code, response_time_ms, error_message, checked_at FROM service_checks
-               WHERE service_id = ? ORDER BY checked_at DESC LIMIT ?""",
-            (service_id, limit),
-        )
+        rows = db.execute(SERVICE_HISTORY_SQL, (service_id, limit))
         return {"service_id": service_id, "checks": list(reversed([dict(row) for row in rows]))}
 
 
 @app.get("/api/alert-rules")
 def get_alert_rules():
     with connection() as db:
-        return {"rules": [dict(row) for row in db.execute("SELECT * FROM alert_rules ORDER BY id")]}
+        return {"rules": [dict(row) for row in db.execute(ALERT_RULES_LIST_SQL)]}
 
 
 @app.post("/api/alert-rules", status_code=201)
@@ -295,8 +299,7 @@ def create_alert_rule(rule: RuleInput):
     now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     with connection() as db:
         cursor = db.execute(
-            """INSERT INTO alert_rules(name, metric_name, operator, threshold, duration_seconds, severity,
-               enabled, created_at, updated_at, target) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ALERT_RULE_INSERT_SQL,
             (rule.name, rule.metric_name, rule.operator, rule.threshold, rule.duration_seconds,
              rule.severity, rule.enabled, now, now, rule.target),
         )
@@ -310,7 +313,7 @@ def update_alert_rule(rule_id: int, updates: dict):
     if not updates or set(updates) - allowed:
         raise HTTPException(status_code=400, detail="No valid rule fields supplied")
     with connection() as db:
-        current = db.execute("SELECT * FROM alert_rules WHERE id = ?", (rule_id,)).fetchone()
+        current = db.execute(ALERT_RULE_GET_SQL, (rule_id,)).fetchone()
         if current is None:
             raise HTTPException(status_code=404, detail="Rule not found")
         merged = {key: current[key] for key in allowed}
@@ -322,8 +325,7 @@ def update_alert_rule(rule_id: int, updates: dict):
         values = rule.model_dump()
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         db.execute(
-            """UPDATE alert_rules SET name=?, metric_name=?, operator=?, threshold=?, duration_seconds=?,
-               severity=?, enabled=?, updated_at=?, target=? WHERE id=?""",
+            ALERT_RULE_UPDATE_SQL,
             (values["name"], values["metric_name"], values["operator"], values["threshold"], values["duration_seconds"],
              values["severity"], values["enabled"], now, values["target"], rule_id),
         )
@@ -334,12 +336,8 @@ def update_alert_rule(rule_id: int, updates: dict):
 def delete_alert_rule(rule_id: int):
     with connection() as db:
         now = datetime.now(timezone.utc).isoformat()
-        db.execute(
-            """UPDATE alert_events SET status='resolved', resolved_at=?, last_updated_at=?
-               WHERE rule_id=? AND status='active'""",
-            (now, now, rule_id),
-        )
-        cursor = db.execute("DELETE FROM alert_rules WHERE id = ?", (rule_id,))
+        db.execute(ALERTS_RESOLVE_RULE_SQL, (now, now, rule_id))
+        cursor = db.execute(ALERT_RULE_DELETE_SQL, (rule_id,))
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Rule not found")
 
@@ -347,20 +345,14 @@ def delete_alert_rule(rule_id: int):
 @app.get("/api/alerts")
 def get_alerts(limit: int = Query(default=100, ge=1, le=1000), offset: int = Query(default=0, ge=0)):
     with connection() as db:
-        rows = db.execute(
-            "SELECT * FROM alert_events ORDER BY triggered_at DESC LIMIT ? OFFSET ?",
-            (limit, offset),
-        )
+        rows = db.execute(ALERTS_LIST_SQL, (limit, offset))
         return {"alerts": [dict(row) for row in rows], "limit": limit, "offset": offset}
 
 
 @app.get("/api/events")
 def get_events(limit: int = Query(default=100, ge=1, le=1000), offset: int = Query(default=0, ge=0)):
     with connection() as db:
-        rows = db.execute(
-            "SELECT * FROM system_events ORDER BY recorded_at DESC LIMIT ? OFFSET ?",
-            (limit, offset),
-        )
+        rows = db.execute(EVENTS_LIST_SQL, (limit, offset))
         return {"events": [dict(row) for row in rows], "limit": limit, "offset": offset}
 
 

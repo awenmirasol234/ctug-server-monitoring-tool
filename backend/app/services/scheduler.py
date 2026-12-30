@@ -6,6 +6,16 @@ from datetime import datetime, timezone
 
 from app.collectors import cpu, disk, docker, memory, network, processes, system
 from app.database.connection import connection
+from app.database.queries import (
+    COLLECTOR_EVENT_INSERT_SQL,
+    CONTAINER_CHANGE_EVENT_INSERT_SQL,
+    CONTAINER_SAMPLES_INSERT_SQL,
+    DISK_SAMPLES_INSERT_SQL,
+    NETWORK_SAMPLES_INSERT_SQL,
+    SERVICE_CHECK_INSERT_SQL,
+    SERVICE_STATE_CHANGE_EVENT_INSERT_SQL,
+    SERVICES_DUE_SQL,
+)
 from app.services.health_checks import check_service
 from app.services.alerting import evaluate as evaluate_alerts
 from app.services.metrics import save_metrics, timestamp
@@ -62,7 +72,7 @@ def collect_network() -> None:
     ]
     with connection() as db:
         db.executemany(
-            "INSERT INTO network_samples(interface, metric_name, metric_value, unit, recorded_at) VALUES (?, ?, ?, ?, ?)",
+            NETWORK_SAMPLES_INSERT_SQL,
             [
                 (interface, name, value, "bytes_per_second" if name.endswith("per_second") else "count", at)
                 for interface, values in data.items() for name, value in values.items() if value is not None
@@ -87,7 +97,7 @@ def collect_disk() -> None:
     ]
     with connection() as db:
         db.executemany(
-            "INSERT INTO disk_samples(device, mount_point, metric_name, metric_value, unit, recorded_at) VALUES (?, ?, ?, ?, ?, ?)",
+            DISK_SAMPLES_INSERT_SQL,
             [
                 (entry["device"], entry["mount_point"], name, value, "percent" if name.endswith("percent") else "bytes", at)
                 for entry in filesystems for name, value in entry.items() if name in {"total_bytes", "used_bytes", "available_bytes", "usage_percent"}
@@ -148,7 +158,7 @@ def collect_docker() -> None:
     at = timestamp()
     with connection() as db:
         db.executemany(
-            "INSERT INTO container_samples(container_id, container_name, metric_name, metric_value, unit, recorded_at) VALUES (?, ?, ?, ?, ?, ?)",
+            CONTAINER_SAMPLES_INSERT_SQL,
             [
                 (container["id"], container["name"], name, value, unit, at)
                 for container in latest_containers
@@ -160,8 +170,7 @@ def collect_docker() -> None:
             ],
         )
         db.executemany(
-            """INSERT INTO system_events(event_type, severity, message, details, recorded_at)
-               VALUES ('container_change', ?, ?, ?, ?)""",
+            CONTAINER_CHANGE_EVENT_INSERT_SQL,
             [
                 (
                     "warning" if container["state"] != "running" or container.get("health") == "unhealthy" else "info",
@@ -175,13 +184,7 @@ def collect_docker() -> None:
 def collect_services() -> None:
     now = datetime.now(timezone.utc)
     with connection() as db:
-        services = db.execute(
-            """SELECT service.*, MAX(checks.checked_at) AS last_checked,
-                      (SELECT status FROM service_checks WHERE service_id=service.id ORDER BY id DESC LIMIT 1) AS last_status
-               FROM monitored_services service
-               LEFT JOIN service_checks checks ON checks.service_id = service.id
-               WHERE service.enabled = 1 GROUP BY service.id ORDER BY service.id LIMIT 100"""
-        ).fetchall()
+        services = db.execute(SERVICES_DUE_SQL).fetchall()
     for service in services:
         if service["last_checked"]:
             last = datetime.fromisoformat(service["last_checked"].replace("Z", "+00:00"))
@@ -193,14 +196,12 @@ def collect_services() -> None:
         )
         with connection() as db:
             db.execute(
-                """INSERT INTO service_checks(service_id, status, status_code, response_time_ms, error_message, checked_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                SERVICE_CHECK_INSERT_SQL,
                 (service["id"], result["status"], result["status_code"], result["response_time_ms"], result["error_message"], timestamp()),
             )
             if service["last_status"] and service["last_status"] != result["status"]:
                 db.execute(
-                    """INSERT INTO system_events(event_type, severity, message, details, recorded_at)
-                       VALUES ('service_state_change', ?, ?, ?, ?)""",
+                    SERVICE_STATE_CHANGE_EVENT_INSERT_SQL,
                     (
                         "error" if result["status"] == "down" else "info",
                         f"Service {service['name']} is {result['status']}",
@@ -219,7 +220,7 @@ async def _loop(name: str, interval: int, collector) -> None:
             if previous_error is not None:
                 with connection() as db:
                     db.execute(
-                        "INSERT INTO system_events(event_type, severity, message, details, recorded_at) VALUES (?, ?, ?, ?, ?)",
+                        COLLECTOR_EVENT_INSERT_SQL,
                         ("collector_recovered", "info", f"Collector {name} recovered", name, timestamp()),
                     )
         except Exception as exc:
@@ -229,7 +230,7 @@ async def _loop(name: str, interval: int, collector) -> None:
                 try:
                     with connection() as db:
                         db.execute(
-                            "INSERT INTO system_events(event_type, severity, message, details, recorded_at) VALUES (?, ?, ?, ?, ?)",
+                            COLLECTOR_EVENT_INSERT_SQL,
                             ("collector_error", "error", f"Collector {name} failed", name, timestamp()),
                         )
                 except Exception:

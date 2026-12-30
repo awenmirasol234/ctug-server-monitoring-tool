@@ -4,6 +4,13 @@ import unittest
 from pathlib import Path
 
 from app.database.connection import apply_migrations, connection
+from app.database.queries import (
+    DB_APPLIED_MIGRATIONS_SQL,
+    TEST_BAD_MIGRATION_SQL,
+    TEST_BROKEN_TABLE_LOOKUP_SQL,
+    TEST_FAILED_MIGRATION_LOOKUP_SQL,
+    TEST_SCHEMA_TABLES_SQL,
+)
 
 
 class MigrationTests(unittest.TestCase):
@@ -14,14 +21,10 @@ class MigrationTests(unittest.TestCase):
             apply_migrations(path)
 
             with connection(path) as db:
-                versions = db.execute(
-                    "SELECT version FROM schema_migrations"
-                ).fetchall()
+                versions = db.execute(DB_APPLIED_MIGRATIONS_SQL).fetchall()
                 tables = {
                     row["name"]
-                    for row in db.execute(
-                        "SELECT name FROM sqlite_master WHERE type='table'"
-                    )
+                    for row in db.execute(TEST_SCHEMA_TABLES_SQL)
                 }
 
             self.assertEqual(
@@ -41,18 +44,13 @@ class MigrationTests(unittest.TestCase):
             path = Path(directory) / "test.db"
             migrations = Path(__file__).parents[1] / "app" / "database" / "migrations"
             bad = migrations / "999_bad_test.sql"
-            bad.write_text("CREATE TABLE broken (id INTEGER); INVALID SQL;", encoding="utf-8")
+            bad.write_text(TEST_BAD_MIGRATION_SQL, encoding="utf-8")
             try:
                 with self.assertRaises(RuntimeError):
                     apply_migrations(path)
                 with connection(path) as db:
-                    row = db.execute(
-                        "SELECT 1 FROM schema_migrations WHERE version = ?",
-                        (bad.name,),
-                    ).fetchone()
-                    table = db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE name = 'broken'"
-                    ).fetchone()
+                    row = db.execute(TEST_FAILED_MIGRATION_LOOKUP_SQL, (bad.name,)).fetchone()
+                    table = db.execute(TEST_BROKEN_TABLE_LOOKUP_SQL).fetchone()
                 self.assertIsNone(row)
                 self.assertIsNone(table)
             finally:

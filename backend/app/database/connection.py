@@ -4,6 +4,17 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from app.database.queries import (
+    DB_APPLIED_MIGRATIONS_SQL,
+    DB_MIGRATION_BEGIN_SQL,
+    DB_MIGRATION_COMMIT_SQL,
+    DB_PRAGMA_BUSY_TIMEOUT_SQL,
+    DB_PRAGMA_FOREIGN_KEYS_SQL,
+    DB_PRAGMA_JOURNAL_MODE_SQL,
+    DB_RECORD_MIGRATION_SQL,
+    DB_SCHEMA_MIGRATIONS_SQL,
+)
+
 
 def database_path() -> Path:
     return Path(os.getenv("DATABASE_PATH", "/data/ctug-monitor.db"))
@@ -14,9 +25,9 @@ def connect(path: str | Path | None = None) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path, timeout=5)
     connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA journal_mode=WAL")
-    connection.execute("PRAGMA foreign_keys=ON")
-    connection.execute("PRAGMA busy_timeout=5000")
+    connection.execute(DB_PRAGMA_JOURNAL_MODE_SQL)
+    connection.execute(DB_PRAGMA_FOREIGN_KEYS_SQL)
+    connection.execute(DB_PRAGMA_BUSY_TIMEOUT_SQL)
     return connection
 
 
@@ -36,17 +47,10 @@ def connection(path: str | Path | None = None) -> Iterator[sqlite3.Connection]:
 def apply_migrations(path: str | Path | None = None) -> None:
     migrations = Path(__file__).parent / "migrations"
     with connection(path) as db:
-        db.execute(
-            """
-            CREATE TABLE IF NOT EXISTS schema_migrations (
-                version TEXT PRIMARY KEY,
-                applied_at TEXT NOT NULL
-            )
-            """
-        )
+        db.execute(DB_SCHEMA_MIGRATIONS_SQL)
         db.commit()
         applied = {
-            row["version"] for row in db.execute("SELECT version FROM schema_migrations")
+            row["version"] for row in db.execute(DB_APPLIED_MIGRATIONS_SQL)
         }
         for migration in sorted(migrations.glob("[0-9][0-9][0-9]_*.sql")):
             if migration.name in applied:
@@ -54,11 +58,12 @@ def apply_migrations(path: str | Path | None = None) -> None:
             sql = migration.read_text(encoding="utf-8")
             try:
                 db.executescript(
-                    "BEGIN IMMEDIATE;\n"
+                    DB_MIGRATION_BEGIN_SQL
                     + sql
-                    + "\nINSERT INTO schema_migrations(version, applied_at) "
-                    + f"VALUES ('{migration.name}', strftime('%Y-%m-%dT%H:%M:%fZ','now'));\n"
-                    + "COMMIT;"
+                    + "\n"
+                    + DB_RECORD_MIGRATION_SQL.format(version=migration.name)
+                    + ";\n"
+                    + DB_MIGRATION_COMMIT_SQL
                 )
             except sqlite3.Error as exc:
                 if db.in_transaction:
