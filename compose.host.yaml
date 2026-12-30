@@ -6,6 +6,9 @@ services:
       HOST_SYS_PATH: /host/sys
       HOST_ROOT_PATH: /host/root
       DOCKER_API_URL: http://docker-proxy:2375
+      HEALTH_CHECK_ALLOW_LOCAL: ${HEALTH_CHECK_ALLOW_LOCAL:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks: [monitoring, docker_api]
     volumes:
       - type: bind

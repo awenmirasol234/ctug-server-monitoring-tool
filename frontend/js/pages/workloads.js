@@ -155,7 +155,7 @@ export async function renderApplications(root, state) {
       "form",
       { class: "form-stack" },
       el("label", { class: "field" }, el("span", { text: "Display name" }), el("input", { name: "name", required: true, value: existing?.name || "", placeholder: "e.g. Public Website" })),
-      el("label", { class: "field" }, el("span", { text: "Website / Health-check URL" }), el("input", { name: "url", type: "url", required: true, value: existing?.url || "", placeholder: "https://example.com/health" }), el("span", { class: "field-hint", text: "Must be a public http:// or https:// address." })),
+      el("label", { class: "field" }, el("span", { text: "Website / Health-check URL" }), el("input", { name: "url", type: "url", required: true, value: existing?.url || "", placeholder: "http://localhost:4000/" }), el("span", { class: "field-hint", text: "Supports public or local URLs (e.g. http://localhost:4000/)." })),
       el(
         "div",
         { class: "form-grid" },

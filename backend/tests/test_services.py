@@ -18,7 +18,7 @@ from app.database.queries import (
     TEST_METRIC_ROLLUP_RESULT_SQL,
 )
 from app.services.alerting import evaluate, pending_since
-from app.services.health_checks import check_service, validate_url
+from app.services.health_checks import _resolve_public, check_service, validate_url
 from urllib.parse import urlsplit
 from app.services.metrics import history, save_metrics
 from app.services.retention import run_retention
@@ -113,15 +113,28 @@ class HealthCheckTests(unittest.TestCase):
         self.assertFalse(valid_session(token, "admin", "bad", now=1001))
         self.assertFalse(valid_session(token, "admin", "x" * 40, now=1000 + 12 * 60 * 60))
 
-    def test_url_validation_blocks_local_and_private_destinations(self):
+    def test_url_validation_allows_local_by_default_and_blocks_when_disabled(self):
         resolver = lambda *args, **kwargs: [(None, None, None, None, ("8.8.8.8", 80))]
         self.assertEqual(validate_url("https://example.com/health", resolver), "https://example.com/health")
-        with self.assertRaises(ValueError):
-            validate_url("http://127.0.0.1/health")
-        with self.assertRaises(ValueError):
-            validate_url("http://localhost/health", resolver)
+        self.assertEqual(validate_url("http://localhost:4000/", resolver), "http://localhost:4000/")
+        self.assertEqual(validate_url("http://127.0.0.1:4000/health"), "http://127.0.0.1:4000/health")
+        with patch.dict(os.environ, {"HEALTH_CHECK_ALLOW_LOCAL": "false"}):
+            with self.assertRaises(ValueError):
+                validate_url("http://127.0.0.1/health")
+            with self.assertRaises(ValueError):
+                validate_url("http://localhost:4000/", resolver)
         with self.assertRaises(ValueError):
             validate_url("ftp://example.com/", resolver)
+
+    def test_localhost_routes_through_host_docker_internal_when_available(self):
+        def resolver(host, port, **kwargs):
+            if host == "host.docker.internal":
+                return [(None, None, None, None, ("172.17.0.1", port))]
+            return [(None, None, None, None, ("127.0.0.1", port))]
+
+        parsed, ip = _resolve_public("http://localhost:4000/", resolver=resolver, route_localhost=True)
+        self.assertEqual(parsed.netloc, "localhost:4000")
+        self.assertEqual(ip, "172.17.0.1")
 
     def test_check_handles_unexpected_status_and_does_not_follow_redirects(self):
         class Response:
