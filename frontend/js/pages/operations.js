@@ -291,6 +291,7 @@ export async function renderSettings(root) {
     ["Uptime", formatUptime(sys.uptime_seconds)],
     ["Boot Time", sys.boot_time ? formatDateTime(sys.boot_time * 1000) : "—"],
     ["Schema Version", healthData.schema_version ?? "—"],
+    ["App Version", `v${__APP_VERSION__}`],
   ];
 
   const hostCard = card({

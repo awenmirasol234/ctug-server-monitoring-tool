@@ -174,6 +174,7 @@ window.addEventListener("hashchange", () => {
 });
 
 hydrateIcons();
+document.querySelector("#app-version").textContent = `v${__APP_VERSION__}`;
 setSidebarCollapsed(localStorage.getItem("ctug.sidebarCollapsed") === "1");
 checkBackend();
 navigate(location.hash.slice(1) || "overview");
