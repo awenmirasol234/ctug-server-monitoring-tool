@@ -16,7 +16,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Set `AUTH_PASSWORD_HASH` and `AUTH_SESSION_SECRET` in `.env` before startup; the backend intentionally refuses to start without them. Generate the values while in `backend/`, then paste them into `.env`. For local HTTP set `AUTH_COOKIE_SECURE=false`; use `true` behind TLS in production. Open <http://localhost:8080> and sign in. The host binding is loopback-only; set `FRONTEND_PORT` if that port is taken. The backend has no published host port. For a Linux deployment, include `compose.host.yaml` to read host `/proc`, `/sys`, filesystem capacity, and Docker:
+Set `AUTH_PASSWORD_HASH` and `AUTH_SESSION_SECRET` in `.env` before startup; the backend intentionally refuses to start without them. Generate the values while in `backend/`, then paste them into `.env`. For local HTTP set `AUTH_COOKIE_SECURE=false`; use `true` behind TLS in production. Open `http://<server-lan-ip>:8088` and sign in. Set `FRONTEND_PORT` if that port is taken. The backend has no published host port. For a Linux deployment, include `compose.host.yaml` to read host `/proc`, `/sys`, filesystem capacity, and Docker:
 
 ```sh
 docker compose -f compose.yaml -f compose.host.yaml up --build -d
@@ -69,7 +69,7 @@ Collectors run independently in the backend (CPU, memory, network every 5 second
 
 ## Security and deployment notes
 
-The current Compose deployment binds the frontend to `127.0.0.1` and protects API/SSE routes with an HttpOnly signed session cookie. Login uses PBKDF2-SHA256 password hashes and has a per-client attempt limit. Production still requires TLS and trusted-network restrictions at the existing Nginx layer. Health checks pin DNS to a validated address, reject redirects, and block non-public addresses unless the exact hostname is explicitly allowlisted. The Linux host override is intentionally separate because it requires privileged host visibility.
+The current Compose deployment listens on all host network interfaces, so devices that can reach the server may open port `8088`. Protect it with the signed login cookie, and allow the port only from trusted LAN devices in the server firewall. Login uses PBKDF2-SHA256 password hashes and has a per-client attempt limit. HTTP traffic is not encrypted; use TLS for production. Health checks pin DNS to a validated address, reject redirects, and block non-public addresses unless the exact hostname is explicitly allowlisted. The Linux host override is intentionally separate because it requires privileged host visibility.
 
 The Docker proxy allows container GET endpoints and denies POST operations. The socket is mounted read-only into the proxy, not the backend; a read-only socket mount alone is not an API permission boundary. Host `/` is mounted read-only for filesystem stats, so a compromised backend could still read host files. Review both privileges before production use.
 
@@ -85,7 +85,7 @@ docker compose up --build -d
 
 Migrations run transactionally on startup and are never edited after release. Keep the backup until the new health endpoint and dashboard work. To restore, stop the stack, replace `data/ctug-monitor.db` with the backup, and start Compose again. A failed migration aborts backend startup; restore the backup or fix the migration before restarting.
 
-The host-bound frontend port is loopback-only; point the existing Nginx at that frontend and enforce TLS/access policy there. Do not publish port 8000 or expose the Docker proxy. Verify host mounts and the proxy from the actual Ubuntu server; they cannot be validated by the Windows development runtime.
+The frontend is published on host port `8088`. Restrict it with the server firewall or put it behind TLS and access controls. Do not publish port 8000 or expose the Docker proxy. Verify host mounts and the proxy from the actual Ubuntu server; they cannot be validated by the Windows development runtime.
 
 ## Troubleshooting
 
