@@ -22,6 +22,13 @@ Set `AUTH_PASSWORD_HASH` and `AUTH_SESSION_SECRET` in `.env` before startup; the
 docker compose -f compose.yaml -f compose.host.yaml up --build -d
 ```
 
+The standalone production runtime combines those files:
+
+```sh
+docker compose -f compose.prod.yml pull
+docker compose -f compose.prod.yml up -d
+```
+
 On Linux, ensure the backend's unprivileged UID can write the persistent data directory: `sudo chown 10001:10001 data`. `HEALTH_CHECK_ALLOWED_HOSTS` is an optional comma-separated exact-host allowlist for trusted internal destinations; without it, checks must resolve only to public IPs.
 
 That override uses host PID visibility and mounts `/` read-only to calculate host filesystem capacity. It also adds a Docker socket proxy on a private network; the proxy allows Docker container reads and denies POST operations. The backend never receives the socket itself. Read-only does not mean low risk: backend compromise could expose host files, and the proxy still reveals container metadata and stats. Review these mounts before deployment and restrict dashboard access. The base Compose file remains usable for development without Linux host mounts or Docker access.
