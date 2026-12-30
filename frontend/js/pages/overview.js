@@ -29,7 +29,10 @@ export async function renderOverview(root, state, onHostLoaded) {
     filesystems.set(key, item);
   }
   const fsList = [...filesystems.values()];
-  const topFs = fsList.reduce((best, cur) => ((cur.usage_percent ?? -1) > (best?.usage_percent ?? -1) ? cur : best), null);
+  const isSnapMount = (fs) => fs.mount?.startsWith("/snap/") || fs.device?.startsWith("/dev/loop");
+  const writableFs = fsList.filter((fs) => !isSnapMount(fs));
+  const diskPool = writableFs.length ? writableFs : fsList;
+  const topFs = diskPool.reduce((best, cur) => ((cur.usage_percent ?? -1) > (best?.usage_percent ?? -1) ? cur : best), null);
 
   const activeIfaces = (data.network || []).filter((n) => n.interface !== "lo");
   const primaryIface = activeIfaces[0]?.interface;
@@ -46,6 +49,26 @@ export async function renderOverview(root, state, onHostLoaded) {
   const servicesUp = services.filter((s) => s.status === "up").length;
   const sensors = data.sensors || [];
   const peakTemp = sensors.reduce((max, s) => (s.celsius > max ? s.celsius : max), -Infinity);
+
+  let healthTone = "ok";
+  let healthTitle = "Server is healthy";
+  let healthDetail = "CPU, memory, storage, and background monitors are all running normally.";
+  if (activeAlerts.length > 0 || (cpu ?? 0) >= 90 || (memPct ?? 0) >= 90 || (topFs?.usage_percent ?? 0) >= 92 || peakTemp >= 85) {
+    healthTone = "crit";
+    healthTitle = activeAlerts.length ? `Attention needed: ${activeAlerts.length} active alert(s)` : "High resource usage detected";
+    healthDetail = "Check the highlighted metrics or Alerts page to see what needs attention.";
+  } else if (failingCollectors > 0 || data.containers?.unhealthy || (cpu ?? 0) >= 75 || (memPct ?? 0) >= 80 || (topFs?.usage_percent ?? 0) >= 80) {
+    healthTone = "warn";
+    healthTitle = "Moderate load or minor warning";
+    healthDetail = failingCollectors ? `${failingCollectors} background monitor(s) reported an error (see Settings).` : "One or more resources are getting busy.";
+  }
+
+  const healthCallout = el(
+    "section",
+    { class: `health-callout ${healthTone}`, role: "status" },
+    icon(healthTone === "ok" ? "check-circle" : healthTone === "warn" ? "alert-triangle" : "x-circle", 18),
+    el("div", {}, el("strong", { text: healthTitle }), el("span", { text: healthDetail })),
+  );
 
   const banner = el(
     "section",
@@ -75,7 +98,7 @@ export async function renderOverview(root, state, onHostLoaded) {
       statusBadge(activeAlerts.length ? "critical" : "online", `${activeAlerts.length} active alerts`),
       statusBadge(data.containers?.unhealthy ? "warning" : "running", `${data.containers?.running ?? 0} containers`),
       statusBadge(services.length && servicesUp < services.length ? "warning" : "up", `${servicesUp}/${services.length} apps up`),
-      statusBadge(failingCollectors ? "warning" : "ok", `${collectors.length - failingCollectors}/${collectors.length} collectors`),
+      statusBadge(failingCollectors ? "warning" : "ok", `${collectors.length - failingCollectors}/${collectors.length} monitors`),
     ),
   );
 
@@ -85,32 +108,36 @@ export async function renderOverview(root, state, onHostLoaded) {
     kpiCard({
       label: "CPU Usage",
       value: formatPercent(cpu),
-      subtext: sys.cpu_count ? `${sys.cpu_count} cores · overall utilization` : "Overall utilization",
+      subtext: sys.cpu_count ? `${sys.cpu_count} cores · ${cpu >= 80 ? "heavy workload" : "normal workload"}` : "Processor workload",
       iconName: "cpu",
       progress: cpu,
       tone: thresholdTone(cpu),
+      tip: "How busy the server's processor is right now. Below 75% is normal.",
     }),
     kpiCard({
-      label: "Memory",
+      label: "Memory (RAM)",
       value: formatPercent(memPct),
-      subtext: memUsed != null && memTotal != null ? `${formatBytes(memUsed)} of ${formatBytes(memTotal)} used` : "RAM utilization",
+      subtext: memUsed != null && memTotal != null ? `${formatBytes(memUsed)} used of ${formatBytes(memTotal)}` : "RAM utilization",
       iconName: "memory-stick",
       progress: memPct,
       tone: thresholdTone(memPct),
+      tip: "Active memory used by your OS and apps. Ubuntu automatically keeps extra free RAM as cache.",
     }),
     kpiCard({
       label: "Storage Peak",
       value: formatPercent(topFs?.usage_percent),
-      subtext: topFs ? `${topFs.mount} · ${formatBytes(topFs.available_bytes)} free` : "Waiting for disk collector",
+      subtext: topFs ? `${topFs.mount} · ${formatBytes(topFs.available_bytes)} free` : "Waiting for disk data",
       iconName: "hard-drive",
       progress: topFs?.usage_percent,
       tone: thresholdTone(topFs?.usage_percent, 80, 92),
+      tip: "Fullest writable drive on the server (excludes read-only Ubuntu Snap packages).",
     }),
     kpiCard({
-      label: "Network Throughput",
+      label: "Network Speed",
       value: rx != null && tx != null ? `${formatRate(rx + tx)}` : "—",
-      subtext: primaryIface && rx != null ? `${primaryIface}: ${formatRate(rx)} in · ${formatRate(tx)} out` : "Waiting for interface rate",
+      subtext: primaryIface && rx != null ? `Download ${formatRate(rx)} · Upload ${formatRate(tx)}` : "Measuring network speed…",
       iconName: "network",
+      tip: `Combined download and upload traffic on ${primaryIface || "primary interface"}.`,
     }),
   );
 
@@ -133,7 +160,7 @@ export async function renderOverview(root, state, onHostLoaded) {
   });
 
   // Bottom split: Snapshot + Recent Activity
-  const snapshotRows = fsList.slice(0, 4).map((fs) =>
+  const snapshotRows = diskPool.slice(0, 4).map((fs) =>
     el(
       "div",
       { class: "activity-item" },
@@ -194,7 +221,7 @@ export async function renderOverview(root, state, onHostLoaded) {
       : el("p", { class: "muted-text", text: "No recent alerts or system events." }),
   });
 
-  root.replaceChildren(banner, kpis, chartCard, el("section", { class: "grid-2" }, snapshotCard, activityCard));
+  root.replaceChildren(banner, healthCallout, kpis, chartCard, el("section", { class: "grid-2" }, snapshotCard, activityCard));
 
   renderChart(chartContainer, {
     labels,

@@ -59,6 +59,37 @@ export async function renderAlerts(root, state) {
     const form = el(
       "form",
       { class: "form-stack" },
+      el(
+        "div",
+        { class: "field" },
+        el("span", { text: "Quick presets (optional)" }),
+        el(
+          "div",
+          { class: "preset-row" },
+          [
+            ["High CPU (>85%)", { name: "High CPU usage", metric: "cpu.usage_percent", op: ">", threshold: "85", duration: "60", severity: "warning" }],
+            ["High Memory (>85%)", { name: "High Memory usage", metric: "memory.usage_percent", op: ">", threshold: "85", duration: "60", severity: "warning" }],
+            ["Disk Almost Full (>90%)", { name: "Disk space low", metric: "disk.usage_percent", op: ">", threshold: "90", duration: "0", severity: "critical" }],
+            ["Overheating (>80°C)", { name: "High temperature", metric: "temperature.celsius", op: ">", threshold: "80", duration: "30", severity: "critical" }],
+            ["App Down", { name: "Application unreachable", metric: "service.unavailable", op: "unavailable", threshold: "", duration: "0", severity: "critical" }],
+          ].map(([label, p]) =>
+            el("button", {
+              class: "preset-chip",
+              type: "button",
+              text: label,
+              onClick: () => {
+                form.elements.name.value = p.name;
+                metricSelect.value = p.metric;
+                syncOperators();
+                operatorSelect.value = p.op;
+                if (p.threshold !== "") form.elements.threshold.value = p.threshold;
+                form.elements.duration_seconds.value = p.duration;
+                form.elements.severity.value = p.severity;
+              },
+            }),
+          ),
+        ),
+      ),
       el("label", { class: "field" }, el("span", { text: "Rule name" }), el("input", { name: "name", required: true, placeholder: "e.g. High CPU warning" })),
       el(
         "div",
@@ -70,7 +101,7 @@ export async function renderAlerts(root, state) {
         "div",
         { class: "form-grid" },
         thresholdField,
-        el("label", { class: "field" }, el("span", { text: "Duration (sec)" }), el("input", { name: "duration_seconds", type: "number", min: 0, max: 86400, required: true, value: "60" })),
+        el("label", { class: "field" }, el("span", { text: "Duration (sec)" }), el("input", { name: "duration_seconds", type: "number", min: 0, max: 86400, required: true, value: "60" }), el("span", { class: "field-hint", text: "0 = alert immediately" })),
         el(
           "label",
           { class: "field" },
@@ -306,20 +337,36 @@ export async function renderSettings(root) {
     ),
   });
 
+  const COLLECTOR_DESCRIPTIONS = {
+    cpu: "Reads processor load and per-core usage",
+    memory: "Reads RAM, cache, and swap usage",
+    disk: "Reads drive space and disk read/write activity",
+    network: "Reads download/upload speeds and interface errors",
+    processes: "Tracks top programs by memory and CPU",
+    docker: "Monitors running Docker containers (read-only)",
+    system: "Reads server hostname, OS, kernel, and uptime",
+    sensors: "Reads hardware & CPU temperature sensors",
+    services: "Checks monitored website/app URLs",
+    alerts: "Evaluates alert rules against live metrics",
+    retention: "Cleans up old raw history data automatically",
+  };
+
   const collectorRows = Object.entries(diagData.collectors || {}).map(([name, info]) => ({
     name,
+    description: COLLECTOR_DESCRIPTIONS[name] || "Background monitoring task",
     status: info?.error ? "error" : "ok",
-    updated: info?.updated_at || info?.last_success_at || null,
-    error: info?.error || "—",
+    updated: info?.last_success || info?.updated_at || info?.last_success_at || null,
+    error: info?.error || "Running normally",
   }));
 
   const diagCard = card({
-    title: "Collector Diagnostics",
-    subtitle: `Database: ${diagData.database || "unknown"}`,
+    title: "Background Monitors (Collectors)",
+    subtitle: `Database: ${diagData.database || "unknown"} · Automated workers collecting server stats`,
     iconName: "settings",
     body: dataTable({
       columns: [
-        { label: "Collector", sortable: true, sortValue: (r) => r.name, render: (r) => r.name, className: "mono" },
+        { label: "Monitor", sortable: true, sortValue: (r) => r.name, render: (r) => r.name, className: "mono" },
+        { label: "What it does", render: (r) => r.description },
         { label: "Status", render: (r) => statusBadge(r.status) },
         { label: "Last Run", render: (r) => formatDateTime(r.updated), className: "tnum" },
         { label: "Details", render: (r) => r.error },

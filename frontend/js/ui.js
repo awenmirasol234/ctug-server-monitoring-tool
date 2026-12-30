@@ -37,7 +37,12 @@ export function card({ title, subtitle, iconName, actions, body }) {
   return el("section", { class: "card" }, header, body);
 }
 
-export function kpiCard({ label, value, subtext, iconName, progress, tone = "" }) {
+export function infoTip(text) {
+  if (!text) return null;
+  return el("span", { class: "help-tip", title: text, "aria-label": text, tabindex: "0" }, icon("info", 13));
+}
+
+export function kpiCard({ label, value, subtext, iconName, progress, tone = "", tip = "" }) {
   const bar =
     progress != null
       ? el(
@@ -53,7 +58,7 @@ export function kpiCard({ label, value, subtext, iconName, progress, tone = "" }
     el(
       "div",
       { class: "kpi-top" },
-      el("span", { class: "kpi-label", text: label }),
+      el("span", { class: "kpi-label" }, label, infoTip(tip)),
       iconName ? el("span", { class: "kpi-icon" }, icon(iconName, 15)) : null,
     ),
     el("strong", { class: "kpi-value tnum", text: value ?? "—" }),

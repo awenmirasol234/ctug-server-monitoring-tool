@@ -591,6 +591,48 @@ button, input, select { font: inherit; color: inherit; }
 .toast.ok { background: var(--ok); }
 .toast.crit { background: var(--crit); }
 
+/* Beginner-friendly helpers: health callout, info tips, hints, presets */
+.health-callout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.health-callout.ok { border-left-color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok); }
+.health-callout.warn { border-left-color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
+.health-callout.crit { border-left-color: var(--crit); background: var(--crit-bg); border-color: var(--crit-border); color: var(--crit); }
+.health-callout strong { display: block; font-size: 13px; }
+.health-callout span { color: var(--text-secondary); font-size: 12px; }
+
+.help-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: help;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.help-tip:hover { color: var(--accent); }
+.field-hint { font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+.preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.preset-chip {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.preset-chip:hover { border-color: var(--accent); color: var(--accent-hover); background: var(--accent-soft); }
+
 /* Responsive Breakpoints */
 @media (max-width: 1120px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

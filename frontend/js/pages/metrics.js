@@ -17,10 +17,10 @@ export async function renderCpu(root, state) {
   const kpis = el(
     "section",
     { class: "kpi-grid" },
-    kpiCard({ label: "Overall CPU", value: formatPercent(getVal("cpu.usage_percent")), subtext: "Total utilization", iconName: "cpu", progress: getVal("cpu.usage_percent"), tone: thresholdTone(getVal("cpu.usage_percent")) }),
-    kpiCard({ label: "User Space", value: formatPercent(getVal("cpu.user_percent")), subtext: "Application processes", iconName: "activity" }),
-    kpiCard({ label: "Kernel / System", value: formatPercent(getVal("cpu.system_percent")), subtext: "OS kernel time", iconName: "settings" }),
-    kpiCard({ label: "I/O Wait", value: formatPercent(getVal("cpu.iowait_percent")), subtext: "Waiting on disk/network", iconName: "hard-drive" }),
+    kpiCard({ label: "Overall CPU", value: formatPercent(getVal("cpu.usage_percent")), subtext: "Total processor load", iconName: "cpu", progress: getVal("cpu.usage_percent"), tone: thresholdTone(getVal("cpu.usage_percent")), tip: "Combined CPU usage across all cores." }),
+    kpiCard({ label: "User Space", value: formatPercent(getVal("cpu.user_percent")), subtext: "Your apps & services", iconName: "activity", tip: "CPU time spent running your applications and containers." }),
+    kpiCard({ label: "Kernel / System", value: formatPercent(getVal("cpu.system_percent")), subtext: "Ubuntu OS tasks", iconName: "settings", tip: "CPU time spent on core Linux operating system work." }),
+    kpiCard({ label: "I/O Wait", value: formatPercent(getVal("cpu.iowait_percent")), subtext: "Waiting on disk/network", iconName: "hard-drive", tip: "Time the CPU is idle waiting for a slow disk or network read/write. High values (>20%) can indicate a disk bottleneck." }),
   );
 
   const chartBox = el("div");
@@ -102,10 +102,10 @@ export async function renderMemory(root, state) {
   const kpis = el(
     "section",
     { class: "kpi-grid" },
-    kpiCard({ label: "Memory Used", value: formatPercent(usedPct), subtext: `${formatBytes(used)} / ${formatBytes(total)}`, iconName: "memory-stick", progress: usedPct, tone: thresholdTone(usedPct) }),
-    kpiCard({ label: "Available", value: formatBytes(avail), subtext: "Ready for allocation", iconName: "check-circle" }),
-    kpiCard({ label: "Page Cache", value: formatBytes(cached), subtext: "Filesystem cache", iconName: "hard-drive" }),
-    kpiCard({ label: "Swap Used", value: swapTotal ? formatBytes(swapUsed) : "Disabled", subtext: swapTotal ? `${formatPercent(swapPct)} of ${formatBytes(swapTotal)}` : "No swap configured", iconName: "activity", progress: swapTotal ? swapPct : null, tone: thresholdTone(swapPct) }),
+    kpiCard({ label: "Memory Used", value: formatPercent(usedPct), subtext: `${formatBytes(used)} / ${formatBytes(total)}`, iconName: "memory-stick", progress: usedPct, tone: thresholdTone(usedPct), tip: "RAM actively used by running programs." }),
+    kpiCard({ label: "Available", value: formatBytes(avail), subtext: "Free for new apps", iconName: "check-circle", tip: "Memory immediately available if an app needs it." }),
+    kpiCard({ label: "Page Cache", value: formatBytes(cached), subtext: "Speeds up file reads", iconName: "hard-drive", tip: "Temporary file cache in RAM. Ubuntu frees this automatically when apps need memory." }),
+    kpiCard({ label: "Swap Used", value: swapTotal ? formatBytes(swapUsed) : "Disabled", subtext: swapTotal ? `${formatPercent(swapPct)} of ${formatBytes(swapTotal)}` : "No swap configured", iconName: "activity", progress: swapTotal ? swapPct : null, tone: thresholdTone(swapPct), tip: "Emergency overflow space on disk used when RAM gets full." }),
   );
 
   const chartBox = el("div");
@@ -160,11 +160,20 @@ export async function renderStorage(root, state) {
 
   const tableCard = card({
     title: "Mounted Filesystems",
-    subtitle: `${filesystems.length} filesystems monitored`,
+    subtitle: `${filesystems.length} drives & mounts · Read-only /snap packages always show 100% (this is normal on Ubuntu)`,
     iconName: "hard-drive",
     body: dataTable({
       columns: [
-        { label: "Mount", sortable: true, sortValue: (r) => r.mount, render: (r) => r.mount, className: "mono" },
+        {
+          label: "Mount",
+          sortable: true,
+          sortValue: (r) => r.mount,
+          render: (r) => {
+            const isSnap = r.mount?.startsWith("/snap/") || r.device?.startsWith("/dev/loop");
+            return isSnap ? el("span", { style: "display:inline-flex; align-items:center; gap:6px;" }, el("span", { class: "mono", text: r.mount }), el("span", { class: "badge", text: "Read-only app" })) : r.mount;
+          },
+          className: "mono",
+        },
         { label: "Device", sortable: true, sortValue: (r) => r.device, render: (r) => r.device, className: "mono" },
         { label: "Total", sortable: true, sortValue: (r) => r.total_bytes, render: (r) => formatBytes(r.total_bytes), className: "tnum" },
         { label: "Used", sortable: true, sortValue: (r) => r.used_bytes, render: (r) => formatBytes(r.used_bytes), className: "tnum" },
@@ -231,8 +240,8 @@ export async function renderNetwork(root, state) {
     body: dataTable({
       columns: [
         { label: "Interface", sortable: true, sortValue: (r) => r.iface, render: (r) => r.iface, className: "mono" },
-        { label: "Receive Rate", sortable: true, sortValue: (r) => r.rx_bytes_per_second, render: (r) => (r.rx_bytes_per_second == null ? "warming up" : formatRate(r.rx_bytes_per_second)), className: "tnum" },
-        { label: "Transmit Rate", sortable: true, sortValue: (r) => r.tx_bytes_per_second, render: (r) => (r.tx_bytes_per_second == null ? "warming up" : formatRate(r.tx_bytes_per_second)), className: "tnum" },
+        { label: "Download (RX)", sortable: true, sortValue: (r) => r.rx_bytes_per_second, render: (r) => (r.rx_bytes_per_second == null ? "Measuring…" : formatRate(r.rx_bytes_per_second)), className: "tnum" },
+        { label: "Upload (TX)", sortable: true, sortValue: (r) => r.tx_bytes_per_second, render: (r) => (r.tx_bytes_per_second == null ? "Measuring…" : formatRate(r.tx_bytes_per_second)), className: "tnum" },
         { label: "RX Errors", sortable: true, sortValue: (r) => r.rx_errors, render: (r) => r.rx_errors ?? 0, className: "tnum" },
         { label: "TX Errors", sortable: true, sortValue: (r) => r.tx_errors, render: (r) => r.tx_errors ?? 0, className: "tnum" },
       ],

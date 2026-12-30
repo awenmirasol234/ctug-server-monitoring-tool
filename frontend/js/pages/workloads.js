@@ -116,7 +116,7 @@ export async function renderProcesses(root) {
   const { processes = [] } = await api("/api/processes");
   const tableCard = card({
     title: "Top Processes",
-    subtitle: `Showing top ${processes.length} processes sorted by resident memory`,
+    subtitle: `Top ${processes.length} programs using the most memory right now`,
     iconName: "activity",
     body: dataTable({
       columns: [
@@ -155,13 +155,13 @@ export async function renderApplications(root, state) {
       "form",
       { class: "form-stack" },
       el("label", { class: "field" }, el("span", { text: "Display name" }), el("input", { name: "name", required: true, value: existing?.name || "", placeholder: "e.g. Public Website" })),
-      el("label", { class: "field" }, el("span", { text: "HTTP(S) URL" }), el("input", { name: "url", type: "url", required: true, value: existing?.url || "", placeholder: "https://example.com/health" })),
+      el("label", { class: "field" }, el("span", { text: "Website / Health-check URL" }), el("input", { name: "url", type: "url", required: true, value: existing?.url || "", placeholder: "https://example.com/health" }), el("span", { class: "field-hint", text: "Must be a public http:// or https:// address." })),
       el(
         "div",
         { class: "form-grid" },
-        el("label", { class: "field" }, el("span", { text: "Expected status" }), el("input", { name: "expected_status", required: true, value: existing?.expected_status || "200", placeholder: "200 or 200-299" })),
-        el("label", { class: "field" }, el("span", { text: "Interval (sec)" }), el("input", { name: "interval_seconds", type: "number", min: 30, max: 86400, required: true, value: existing?.interval_seconds ?? 30 })),
-        el("label", { class: "field" }, el("span", { text: "Timeout (sec)" }), el("input", { name: "timeout_seconds", type: "number", min: 1, max: 10, required: true, value: existing?.timeout_seconds ?? 5 })),
+        el("label", { class: "field" }, el("span", { text: "Expected HTTP code" }), el("input", { name: "expected_status", required: true, value: existing?.expected_status || "200", placeholder: "200 or 200-299" }), el("span", { class: "field-hint", text: "200 means normal OK" })),
+        el("label", { class: "field" }, el("span", { text: "Check every (sec)" }), el("input", { name: "interval_seconds", type: "number", min: 30, max: 86400, required: true, value: existing?.interval_seconds ?? 30 }), el("span", { class: "field-hint", text: "Minimum 30 seconds" })),
+        el("label", { class: "field" }, el("span", { text: "Timeout (sec)" }), el("input", { name: "timeout_seconds", type: "number", min: 1, max: 10, required: true, value: existing?.timeout_seconds ?? 5 }), el("span", { class: "field-hint", text: "1 to 10 seconds" })),
       ),
       el("label", { class: "field" }, el("span", { text: "Expected body substring (optional)" }), el("input", { name: "expected_body", value: existing?.expected_body || "", placeholder: "Optional text to match" })),
       errEl,
