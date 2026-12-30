@@ -1,0 +1,69 @@
+import unittest
+
+from app.collectors.cpu import calculate_usage
+from app.collectors.docker import cpu_percent, parse_stats
+from app.collectors.disk import parse_mounts
+from app.collectors.memory import parse_meminfo
+from app.collectors.network import NetworkRates, parse_net_dev
+from app.collectors.processes import cpu_percent as process_cpu_percent
+
+
+class CollectorCalculationTests(unittest.TestCase):
+    def test_docker_cpu_and_stats_handle_first_sample_missing_and_reset(self):
+        old = {"cpu_stats": {"cpu_usage": {"total_usage": 100}, "system_cpu_usage": 1000, "online_cpus": 2}}
+        new = {"cpu_stats": {"cpu_usage": {"total_usage": 300}, "system_cpu_usage": 2000, "online_cpus": 2},
+               "memory_stats": {"usage": 1000, "limit": 4096, "stats": {"inactive_file": 100}},
+               "networks": {"eth0": {"rx_bytes": 22, "tx_bytes": 55}},
+               "blkio_stats": {"io_service_bytes_recursive": [{"op": "Read", "value": 32}, {"op": "Write", "value": 64}]}}
+        self.assertIsNone(cpu_percent(new, None))
+        self.assertEqual(cpu_percent(new, old), 40)
+        self.assertIsNone(cpu_percent(old, new))
+        parsed = parse_stats(new, old)
+        self.assertEqual(parsed["memory_bytes"], 900)
+        self.assertEqual(parsed["network_rx_bytes"], 22)
+        self.assertEqual(parsed["block_write_bytes"], 64)
+        self.assertIsNone(parse_stats({"cpu_stats": {}, "memory_stats": {}})["memory_bytes"])
+
+    def test_cpu_first_sample_and_counter_reset_are_unavailable(self):
+        self.assertIsNone(calculate_usage(None, [10, 1, 4, 20, 2]))
+        self.assertIsNone(calculate_usage([10, 1, 4, 20], [9, 1, 4, 20]))
+        result = calculate_usage([10, 0, 5, 20, 0], [20, 0, 10, 35, 0])
+        self.assertAlmostEqual(result["usage_percent"], 50)
+        self.assertAlmostEqual(result["idle_percent"], 50)
+
+    def test_memory_uses_available_and_handles_missing_swap(self):
+        values = parse_meminfo("MemTotal: 100 kB\nMemFree: 10 kB\nMemAvailable: 40 kB\nBuffers: 3 kB\n")
+        self.assertEqual(values["used_bytes"], 60 * 1024)
+        self.assertEqual(values["swap_used_bytes"], 0)
+        self.assertEqual(values["buffers_bytes"], 3 * 1024)
+        self.assertEqual(parse_meminfo("malformed"), {})
+
+    def test_network_parser_rates_first_sample_and_reset(self):
+        text = "Inter-| Receive | Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\neth0: 100 2 0 0 0 0 0 0 200 3 0 0 0 0 0 0\n"
+        counters = parse_net_dev(text)
+        rates = NetworkRates()
+        self.assertIsNone(rates.update(counters, 10)["eth0"]["rx_bytes_per_second"])
+        changed = {"eth0": {**counters["eth0"], "rx_bytes": 160, "tx_bytes": 230}}
+        result = rates.update(changed, 13)["eth0"]
+        self.assertEqual(result["rx_bytes_per_second"], 20)
+        reset = {"eth0": {**changed["eth0"], "rx_bytes": 1}}
+        self.assertIsNone(rates.update(reset, 14)["eth0"]["rx_bytes_per_second"])
+        self.assertNotIn("gone", rates.update({}, 15))
+
+    def test_mount_parser_excludes_pseudo_filesystems_and_unescapes_spaces(self):
+        mounts = parse_mounts(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n"
+            "2 1 0:2 / /proc rw - proc proc rw\n"
+            "3 1 8:2 / /srv/data\\040dir rw - xfs /dev/sdb1 rw\n"
+        )
+        self.assertEqual(mounts, [("/dev/sda1", "/", "ext4"), ("/dev/sdb1", "/srv/data dir", "xfs")])
+
+    def test_process_cpu_first_sample_reset_and_zero_elapsed(self):
+        self.assertIsNone(process_cpu_percent(None, 10, 1, 100))
+        self.assertEqual(process_cpu_percent(100, 200, 2, 100), 50)
+        self.assertIsNone(process_cpu_percent(200, 100, 2, 100))
+        self.assertIsNone(process_cpu_percent(100, 110, 0, 100))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,38 @@
+services:
+  backend:
+    pid: host
+    environment:
+      HOST_PROC_PATH: /host/proc
+      HOST_ROOT_PATH: /host/root
+      DOCKER_API_URL: http://docker-proxy:2375
+    networks: [monitoring, docker_api]
+    volumes:
+      - type: bind
+        source: /proc
+        target: /host/proc
+        read_only: true
+      - type: bind
+        source: /sys
+        target: /host/sys
+        read_only: true
+      - type: bind
+        source: /
+        target: /host/root
+        read_only: true
+        bind:
+          propagation: rslave
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      CONTAINERS: "1"
+      INFO: "1"
+      PING: "1"
+      VERSION: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker_api]
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

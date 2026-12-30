@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f5f3" />
+    <title>CTUG Server Monitor</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="CTUG Monitor home">
+          <span class="brand-mark">C</span>
+          <span>CTUG <small>SERVER MONITOR</small></span>
+        </a>
+        <nav aria-label="Main navigation">
+          <a class="active" href="#overview">Overview</a>
+          <a href="#cpu">CPU</a>
+          <a href="#memory">Memory</a>
+          <a href="#storage">Storage</a>
+          <a href="#network">Network</a>
+          <a href="#docker">Docker</a>
+          <a href="#processes">Processes</a>
+          <a href="#applications">Applications</a>
+          <a href="#alerts">Alerts</a>
+          <a href="#events">Events</a>
+          <a href="#settings">Settings</a>
+        </nav>
+        <div class="sidebar-foot">Self-hosted monitoring</div>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <div><span class="eyebrow">CTU GINATILAN</span><h1>Overview</h1></div>
+          <div class="top-actions"><div id="connection" class="connection" role="status">Checking backend…</div><button id="logout" type="button" hidden>Sign out</button></div>
+        </header>
+        <section id="login-panel" class="login-panel" hidden aria-labelledby="login-title">
+          <form id="login-form">
+            <span class="eyebrow">AUTHENTICATION REQUIRED</span>
+            <h2 id="login-title">Sign in to CTUG Monitor</h2>
+            <label>Username<input name="username" autocomplete="username" required /></label>
+            <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+            <p id="login-error" role="alert"></p>
+            <button type="submit">Sign in</button>
+          </form>
+        </section>
+        <div id="overview-view">
+        <section class="welcome">
+          <div><span class="eyebrow">HOST STATUS</span><h2>ctugwebserver</h2>
+            <p id="summary">Checking collected host and workload status…</p>
+            <p id="collector-freshness" class="freshness"></p></div>
+          <div class="host-chip"><span class="pulse"></span> ctugwebserver</div>
+        </section>
+        <section class="metrics" aria-label="Host metrics">
+          <article class="metric-card"><span>CPU USAGE</span><strong>—</strong><small>Waiting for collector</small></article>
+          <article class="metric-card"><span>MEMORY</span><strong>—</strong><small>Waiting for collector</small></article>
+          <article class="metric-card"><span>STORAGE</span><strong>—</strong><small>Waiting for collector</small></article>
+          <article class="metric-card"><span>NETWORK</span><strong>—</strong><small>Waiting for collector</small></article>
+        </section>
+        <section class="chart-panel">
+          <div class="panel-heading"><div><span class="eyebrow">HOST PERFORMANCE</span><h2>Resource history</h2></div><span class="range">Last 15 minutes</span></div>
+          <div class="chart-empty" id="chart-empty">Historical samples will be shown after collectors start.</div>
+          <canvas id="history-chart" aria-label="Host resource history" hidden></canvas>
+        </section>
+        <section class="chart-panel recent-panel">
+          <div class="panel-heading"><div><span class="eyebrow">LATEST ACTIVITY</span><h2>Recent events and active alerts</h2></div></div>
+          <div id="recent-activity" class="activity-list">No recent activity.</div>
+        </section>
+        <footer>CTUG Server Monitoring Tool <span>·</span> Local monitoring dashboard</footer>
+        </div>
+        <section id="detail-view" hidden></section>
+      </main>
+    </div>
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>
